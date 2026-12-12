@@ -2,10 +2,12 @@
  * arduino_main.cpp - Titik Masuk Arduino-ESP32 (setup/loop, Serial, Wire, LEDC) di atas ESP-IDF
  */
 #include "Arduino.h"
+#include "SPI.h"
 #include "Wire.h"
 
 HardwareSerialSim Serial;
 TwoWire Wire;
+SPIClass SPI(VSPI);
 
 /* Peta pin -> kanal LEDC untuk API resmi arduino-esp32 v3.x (ledcAttach / ledcWrite) */
 static int g_ledc_pin_ch[40];

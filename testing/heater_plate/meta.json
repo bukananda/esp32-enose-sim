@@ -1,0 +1,15 @@
+{
+  "id": "heater_plate",
+  "name": "Uji Heater Plate -> Susu (Fisika Termal)",
+  "description": "Uji fisika listrik & perpindahan panas pelat pemanas ke cawan susu (klik kiri heater_plate untuk ubah V/R/Imax/Luas/Volume, pantau Suhu Susu naik langsung di panel Lingkungan)",
+  "lib": "libheater_plate_fw.so",
+  "default_env": {
+    "gas_mode": "pneumatic",
+    "preset": "baik",
+    "t_ambient_c": 21.0,
+    "t_milk_c": 22.0,
+    "rh_pct": 54.0,
+    "lid_closed": true,
+    "manual_thermal_trip": false
+  }
+}

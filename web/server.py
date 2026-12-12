@@ -10,6 +10,7 @@ import json
 import os
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional
 
@@ -67,6 +68,12 @@ class SimSession:
         self.max_lines: int = 600
         self.mode: str = "main"
         self.mode_name: str = "Firmware Utama (E-Nose 4 Kanal)"
+        self.last_diagram: Optional[Dict[str, Any]] = None
+        self.main_diagram: Optional[Dict[str, Any]] = None
+        self.active_default_env: Optional[Dict[str, Any]] = None
+        self.active_run_owner: Optional[str] = None
+        self.last_auto_step_ts: float = 0.0
+        self._tft_png_cache: Dict[str, tuple] = {}
 
         self.sim = self._create_sim(DEFAULT_LIB_PATH, {"parts": [], "connections": []})
         self._emit("SYS", "Serial Monitor 115200 baud siap. Hubungkan kabel lalu klik 'Jalankan' atau pilih menu 'Testing'.")
@@ -91,17 +98,45 @@ class SimSession:
         lines = [item for item in self.serial_buf if item["seq"] > cursor]
         return {"cursor": self.serial_seq, "lines": lines, "mode": self.mode, "mode_name": self.mode_name}
 
+    def _load_full_preset(self) -> Dict[str, Any]:
+        with open(PRESET_FULL_PATH, "r", encoding="utf-8") as f:
+            return json.load(f)
+
     def switch_mode(self, mode: str, diagram: Optional[Dict[str, Any]] = None, cursor: int = 0) -> Dict[str, Any]:
         with self.lock:
+            self.active_run_owner = None
+            prev_mode = self.mode
+            if (
+                prev_mode == "main"
+                and isinstance(diagram, dict)
+                and diagram.get("parts")
+                and diagram.get("connections")
+            ):
+                self.main_diagram = diagram
+
             target_diag = diagram
             if mode == "main":
                 self.mode = "main"
                 self.mode_name = "Firmware Utama (E-Nose 4 Kanal)"
-                self.sim = self._create_sim(DEFAULT_LIB_PATH, target_diag or {"parts": [], "connections": []})
+                # Gunakan diagram yang dikirim bila sudah berkabel; jika kembali dari testing/*, pulihkan main_diagram berkabel atau Preset Lengkap
+                if isinstance(target_diag, dict) and target_diag.get("parts") and target_diag.get("connections"):
+                    use_diag = target_diag
+                elif self.main_diagram and self.main_diagram.get("parts") and self.main_diagram.get("connections"):
+                    use_diag = self.main_diagram
+                else:
+                    use_diag = self._load_full_preset()
+                self.main_diagram = use_diag
+                self.last_diagram = use_diag
+                self.active_default_env = None
+                self._tft_png_cache.clear()
+                self.sim = self._create_sim(DEFAULT_LIB_PATH, use_diag)
                 self._emit("BOOT", "--- Pindah ke Firmware Utama (E-Nose 4 Kanal - ESP32-WROOM-32E-N8) ---")
+                self.sim.step(1)
                 snap = self.sim.get_snapshot()
+                self._emit_wiring_summary(snap)
                 out = self._since(cursor)
                 out["snapshot"] = snap
+                out["diagram"] = use_diag
                 return out
 
             tests = {t["mode"]: t for t in discover_tests()}
@@ -117,14 +152,17 @@ class SimSession:
                 with open(tinfo["diagram_path"], "r", encoding="utf-8") as f:
                     loaded_diag = json.load(f)
             use_diag = loaded_diag if loaded_diag is not None else (target_diag or {"parts": [], "connections": []})
+            self.last_diagram = use_diag
 
             self.mode = tinfo["mode"]
             self.mode_name = f"Testing: {tinfo['name']}"
             self._emit("BOOT", f"--- Memuat Firmware Uji: {tinfo['name']} ({tinfo['mode']}) ---")
+            self._tft_png_cache.clear()
             self.sim = self._create_sim(tinfo["lib_path"], use_diag)
-            if isinstance(tinfo.get("default_env"), dict):
-                self.sim.plant.apply_env(tinfo["default_env"])
+            self.active_default_env = tinfo.get("default_env") if isinstance(tinfo.get("default_env"), dict) else None
             self.sim.reset()
+            if self.active_default_env:
+                self.sim.plant.apply_env(self.active_default_env)
             snap = self.sim.get_snapshot()
             out = self._since(cursor)
             out["snapshot"] = snap
@@ -148,19 +186,47 @@ class SimSession:
             out["snapshot"] = snap
             return out
 
-    def sync_diagram(self, diagram: Dict[str, Any], cursor: int = 0) -> Dict[str, Any]:
+    def sync_diagram(
+        self,
+        diagram: Dict[str, Any],
+        cursor: int = 0,
+        run_owner: Optional[str] = None,
+    ) -> Dict[str, Any]:
         with self.lock:
+            self.last_diagram = diagram
+            if run_owner is not None:
+                self.active_run_owner = run_owner
+                self.last_auto_step_ts = 0.0
+            if (
+                self.mode == "main"
+                and isinstance(diagram, dict)
+                and diagram.get("parts")
+                and diagram.get("connections")
+            ):
+                self.main_diagram = diagram
             self.sim.load_diagram(diagram, reboot=False)
             snap = self.sim.get_snapshot()
             out = self._since(cursor)
             out["snapshot"] = snap
             return out
 
-    def reset(self, diagram: Dict[str, Any], cursor: int = 0) -> Dict[str, Any]:
+    def reset(
+        self,
+        diagram: Dict[str, Any],
+        cursor: int = 0,
+        run_owner: Optional[str] = None,
+    ) -> Dict[str, Any]:
         with self.lock:
+            self.last_diagram = diagram
+            if run_owner is not None:
+                self.active_run_owner = run_owner
+                self.last_auto_step_ts = time.monotonic()
             self.sim.load_diagram(diagram, reboot=False)
             self._emit("BOOT", f"--- rst:0x1 (POWERON_RESET) | {self.mode_name} ---")
+            self._tft_png_cache.clear()
             self.sim.reset()
+            if self.active_default_env:
+                self.sim.plant.apply_env(self.active_default_env)
             if self.mode == "main":
                 self.sim.step(1)
                 snap = self.sim.get_snapshot()
@@ -187,9 +253,32 @@ class SimSession:
             f"TripF5={'AMAN' if s['trip_safe'] else 'TRIP/PUTUS'}"
         )
 
-    def step(self, diagram: Dict[str, Any], seconds: int = 1, cursor: int = 0) -> Dict[str, Any]:
+    def step(
+        self,
+        diagram: Dict[str, Any],
+        seconds: int = 1,
+        cursor: int = 0,
+        auto: bool = False,
+        run_owner: Optional[str] = None,
+    ) -> Dict[str, Any]:
         with self.lock:
+            if auto:
+                # Cegah 2 tab/timer berbeda memajukan jam 2x lebih cepat pada sesi yang sama
+                if self.active_run_owner is not None and run_owner != self.active_run_owner:
+                    out = self._since(cursor)
+                    out["stale"] = True
+                    out["snapshot"] = self.sim.get_snapshot()
+                    return out
+                now = time.monotonic()
+                cur_state = self.sim.get_firmware_status().get("state", "")
+                min_gap = 0.22 if (self.mode == "testing/st7796s" and cur_state == "VIDEO_NYAN") else 0.75
+                if (now - self.last_auto_step_ts) < min_gap:
+                    out = self._since(cursor)
+                    out["snapshot"] = self.sim.get_snapshot()
+                    return out
+                self.last_auto_step_ts = now
             if diagram is not None:
+                self.last_diagram = diagram
                 self.sim.load_diagram(diagram, reboot=False)
             n = max(1, min(60, int(seconds)))
             prev_state = self.sim.get_firmware_status()["state"]
@@ -220,6 +309,30 @@ class SimSession:
             out = self._since(cursor)
             out["snapshot"] = snap
             return out
+
+    def get_tft_png(self, part_id: str) -> Optional[bytes]:
+        with self.lock:
+            disp = self.sim.netlist.tft_displays.get(part_id)
+            if disp is None:
+                return None
+            # Pastikan status power/backlight mutakhir sebelum render
+            self.sim.netlist._sync_tft_power_pins()
+            key_sig = (
+                disp.frame_revision,
+                disp.is_powered(),
+                disp.backlight_on,
+                disp.display_on,
+                disp.sleep_out,
+                disp.inversion_on,
+                disp.idle_mode,
+                disp.partial_mode,
+            )
+            cached = self._tft_png_cache.get(part_id)
+            if cached and cached[0] == key_sig:
+                return cached[1]
+            png = disp.export_png_bytes(scale_div=1, landscape_mount=True)
+            self._tft_png_cache[part_id] = (key_sig, png)
+            return png
 
     def run_command(self, diagram: Dict[str, Any], cmd_text: str, cursor: int = 0) -> Dict[str, Any]:
         with self.lock:
@@ -263,11 +376,26 @@ class SimSession:
                         f"{k}({'NYALA' if v['lit'] else 'MATI'}, {'TERHUBUNG' if v['wired'] else 'PUTUS'})"
                         for k, v in leds.items()
                     ) or "tidak ada LED eksternal"
+                    tfts = snap["physical"].get("tft_displays") or {}
+                    tft_desc = ""
+                    if tfts:
+                        tft_parts = [
+                            f"{k}({v['width']}x{v['height']} {v['power_level']} {v['current_ma']}mA cmd={v['cmd_count']})"
+                            for k, v in tfts.items()
+                        ]
+                        tft_desc = " | TFT: " + ", ".join(tft_parts)
                     self._emit(
                         "INFO",
                         f"Mode={self.mode} | t={self.sim.sim_time_s}s | State={fw['state']} | "
-                        f"LED D2(GPIO2)={'NYALA' if snap['physical'].get('esp32_d2_led') else 'MATI'} | {led_desc}"
+                        f"LED D2(GPIO2)={'NYALA' if snap['physical'].get('esp32_d2_led') else 'MATI'} | {led_desc}{tft_desc}"
                     )
+            elif cmd in ("inv", "idle") and len(toks) > 1 and self.sim.netlist.tft_displays:
+                on = toks[1] in ("on", "1", "true")
+                cmd_byte = (0x21 if on else 0x20) if cmd == "inv" else (0x39 if on else 0x38)
+                for disp in self.sim.netlist.tft_displays.values():
+                    disp.spi_write_cmd(cmd_byte)
+                self._tft_png_cache.clear()
+                self._emit("INFO", f"ST7796S {'INVON (0x21)' if (cmd == 'inv' and on) else 'INVOFF (0x20)' if cmd == 'inv' else 'IDMON 8-warna (0x39)' if on else 'IDMOFF (0x38)'} diterapkan.")
             elif cmd == "sensor":
                 snap = self.sim.get_snapshot()
                 s = snap["firmware"]["sensor"]
@@ -278,8 +406,9 @@ class SimSession:
                     f"SHT31 valid={s['rh_valid']} | RH_headspace={s['rh_hs']}%, RH_sel={s['rh_cell']}% | "
                     f"Tutup={'AMAN' if s['lid_safe'] else 'BUKA/PUTUS'} | TripF5={'AMAN' if s['trip_safe'] else 'TRIP/PUTUS'}"
                 )
-            elif cmd in ("mulai", "kembali", "atas", "bawah"):
-                self.sim.press_button(cmd.upper())
+            elif cmd in ("mulai", "kembali", "atas", "bawah", "ganti", "next", "layar", "tekan", "mode"):
+                btn_lbl = "MODE" if cmd == "mode" else ("GANTI" if cmd in ("ganti", "next", "layar", "tekan") else cmd.upper())
+                self.sim.press_button(btn_lbl)
             elif cmd == "step":
                 sec = int(toks[1]) if len(toks) > 1 and toks[1].isdigit() else 5
                 sec = max(1, min(300, sec))
@@ -318,7 +447,7 @@ SESSION = SimSession()
 class WiringHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         msg = fmt % args
-        if "/api/sim/step" not in msg:
+        if "/api/sim/step" not in msg and "/api/sim/tft/" not in msg:
             print(f"[WEB] {self.address_string()} - {msg}", flush=True)
 
     def _read_json(self) -> Dict[str, Any]:
@@ -348,10 +477,24 @@ class WiringHandler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        if self.path in ("/", "/index.html"):
+        path_only = self.path.split("?", 1)[0]
+        if path_only in ("/", "/index.html"):
             self._send_html(INDEX_HTML_PATH)
             return
-        if self.path == "/api/catalog":
+        if path_only.startswith("/api/sim/tft/") and path_only.endswith(".png"):
+            part_id = path_only[len("/api/sim/tft/"):-len(".png")]
+            png = SESSION.get_tft_png(part_id)
+            if png is None:
+                self._send_json({"error": f"TFT '{part_id}' tidak ditemukan"}, status=404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(png)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(png)
+            return
+        if path_only == "/api/catalog":
             self._send_json({"catalog": COMPONENT_CATALOG, "list": list_catalog()})
             return
         if self.path == "/api/preset/full":
@@ -367,13 +510,16 @@ class WiringHandler(BaseHTTPRequestHandler):
             return
         if self.path.startswith("/api/sim/logs"):
             with SESSION.lock:
-                self._send_json({
+                payload = {
                     "cursor": SESSION.serial_seq,
                     "mode": SESSION.mode,
                     "mode_name": SESSION.mode_name,
                     "lines": list(SESSION.serial_buf),
                     "snapshot": SESSION.sim.get_snapshot(),
-                })
+                }
+                if SESSION.last_diagram and SESSION.last_diagram.get("parts"):
+                    payload["diagram"] = SESSION.last_diagram
+                self._send_json(payload)
             return
         self._send_json({"error": "Not found"}, status=404)
 
@@ -392,14 +538,32 @@ class WiringHandler(BaseHTTPRequestHandler):
             self._send_json(SESSION.switch_mode(mode, diagram=diagram, cursor=cursor))
             return
         if self.path == "/api/sim/reset":
-            self._send_json(SESSION.reset(diagram or {"parts": [], "connections": []}, cursor=cursor))
+            run_owner = body.get("run_owner")
+            self._send_json(SESSION.reset(
+                diagram or {"parts": [], "connections": []},
+                cursor=cursor,
+                run_owner=str(run_owner) if run_owner else None,
+            ))
             return
         if self.path == "/api/sim/sync":
-            self._send_json(SESSION.sync_diagram(diagram or {"parts": [], "connections": []}, cursor=cursor))
+            run_owner = body.get("run_owner")
+            self._send_json(SESSION.sync_diagram(
+                diagram or {"parts": [], "connections": []},
+                cursor=cursor,
+                run_owner=str(run_owner) if run_owner else None,
+            ))
             return
         if self.path == "/api/sim/step":
             sec = int(body.get("seconds", 1))
-            self._send_json(SESSION.step(diagram, seconds=sec, cursor=cursor))
+            auto = bool(body.get("auto", False))
+            run_owner = body.get("run_owner")
+            self._send_json(SESSION.step(
+                diagram,
+                seconds=sec,
+                cursor=cursor,
+                auto=auto,
+                run_owner=str(run_owner) if run_owner else None,
+            ))
             return
         if self.path == "/api/sim/button":
             label = str(body.get("label", "MULAI"))

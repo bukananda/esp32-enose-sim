@@ -20,13 +20,17 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from sensors.ads1115 import ADS1115Chip
-from sensors.ds18b20 import DS18B20Sensor
-from sensors.mq135 import MQ135Sensor
-from sensors.mq3b import MQ3BSensor
-from sensors.sht31 import SHT31Sensor
-from sensors.tgs2602 import TGS2602Sensor
-from sensors.tgs2620 import TGS2620Sensor
+from component.actuators.heater_cell import HeaterCell
+from component.actuators.heater_plate import HeaterPlate
+from component.actuators.relay import ThermalSafetyRelay
+from component.power.psu import PowerSupply
+from component.sensors.ads1115 import ADS1115Chip
+from component.sensors.ds18b20 import DS18B20Sensor
+from component.sensors.mq135 import MQ135Sensor
+from component.sensors.mq3b import MQ3BSensor
+from component.sensors.sht31 import SHT31Sensor
+from component.sensors.tgs2602 import TGS2602Sensor
+from component.sensors.tgs2620 import TGS2620Sensor
 
 
 # Profil gas headspace susu mentah pada T_susu = 30 C (ppm)
@@ -111,6 +115,14 @@ class MilkPlant:
         self.ads1 = ADS1115Chip(0x48, {0: "MQ135", 1: "MQ3B", 2: "VREF_5V", 3: "CADANGAN"}, seed=seed + 30)
         self.ads2 = ADS1115Chip(0x49, {0: "TGS2602", 1: "TGS2620", 2: "CADANGAN", 3: "CADANGAN"}, seed=seed + 31)
 
+        # Sumber daya, pengaman relai F5, & aktuator berbasis fisika nyata
+        self.psu = PowerSupply()
+        self.relay_f5 = ThermalSafetyRelay()
+        self.heater_plate = HeaterPlate()
+        self.heater_cell = HeaterCell()
+        self.extra_series_r_ohm: float = 0.0       # Resistansi kontak relai seri pada heater_plate
+        self.extra_cell_series_r_ohm: float = 0.0  # Resistansi kontak relai seri pada heater_cell
+
         self.reset(milk_class=milk_class)
 
     def reset(self, milk_class: Optional[str] = None, t_milk_start_c: float = 22.0):
@@ -139,6 +151,37 @@ class MilkPlant:
             if self.state.gas_mode == "direct":
                 # Sinkronkan kondisi awal ke konsentrasi udara lingkungan saat mode paparan langsung
                 s.step(dt_s=0.1, gas_ppm=self.state.gas_chamber_ppm, temp_c=self.state.t_cell_c, rh_pct=self.state.rh_cell_pct, vh_v=5.0)
+        self.psu.reset_ocp()
+        self.relay_f5.manual_trip = False
+        self.relay_f5.tripped = False
+        self.relay_f5.trip_reason = "NORMAL"
+        self.relay_f5.update(
+            t_plate_c=self.state.t_plate_c,
+            t_cell_c=self.state.t_cell_c,
+            load_current_a=0.0,
+            supply_12v_v=self.psu.spec.v12_set_v if self.psu.spec.enabled else 0.0,
+        )
+        self.psu.evaluate_loads({}, {}, {"esp32": 0.16})
+        self.heater_plate.spec.supply_voltage_v = self.psu.spec.v12_set_v if self.psu.spec.enabled else 0.0
+        self.heater_plate.spec.max_current_a = self.psu.spec.i12_max_a
+        self.heater_plate._refresh_telemetry(
+            duty=0.0,
+            t_plate_c=self.state.t_plate_c,
+            t_milk_c=self.state.t_milk_c,
+            t_amb_c=self.state.t_ambient_c,
+            trip_active=self.is_thermal_trip_active(),
+        )
+        self.heater_cell.spec.supply_voltage_v = self.psu.spec.v12_set_v if self.psu.spec.enabled else 0.0
+        self.heater_cell.spec.max_current_a = self.psu.spec.i12_max_a
+        self.heater_cell._refresh_telemetry(
+            duty=0.0,
+            t_cell_c=self.state.t_cell_c,
+            t_amb_c=self.state.t_ambient_c,
+            t_inlet_c=self.state.t_ambient_c,
+            rh_inlet_pct=self.state.env_rh_pct,
+            airflow_lpm=0.0,
+            trip_active=self.is_thermal_trip_active(),
+        )
 
     def set_milk_class(self, milk_class: str):
         if milk_class not in MILK_GAS_PROFILES and milk_class != "kustom":
@@ -180,16 +223,41 @@ class MilkPlant:
             if st.gas_mode == "direct":
                 st.t_cell_c = st.t_ambient_c
         if "t_milk_c" in cfg:
-            st.t_milk_c = max(5.0, min(55.0, float(cfg["t_milk_c"])))
+            st.t_milk_c = max(5.0, min(60.0, float(cfg["t_milk_c"])))
+        if "t_cell_c" in cfg:
+            st.t_cell_c = max(5.0, min(60.0, float(cfg["t_cell_c"])))
         if "rh_pct" in cfg:
             st.env_rh_pct = max(15.0, min(95.0, float(cfg["rh_pct"])))
-            if st.gas_mode == "direct":
+            if st.gas_mode == "direct" or "t_cell_c" in cfg:
                 st.rh_cell_pct = st.env_rh_pct
                 st.rh_headspace_pct = st.env_rh_pct
         if "lid_closed" in cfg:
             st.lid_closed = bool(cfg["lid_closed"])
         if "manual_thermal_trip" in cfg:
             st.manual_thermal_trip = bool(cfg["manual_thermal_trip"])
+            self.relay_f5.manual_trip = st.manual_thermal_trip
+        self.relay_f5.update(
+            t_plate_c=st.t_plate_c,
+            t_cell_c=st.t_cell_c,
+            load_current_a=0.0,
+            supply_12v_v=self.psu.last_telemetry.get("v12_v", self.psu.spec.v12_set_v),
+        )
+        self.heater_plate._refresh_telemetry(
+            duty=self.heater_plate.last_duty,
+            t_plate_c=st.t_plate_c,
+            t_milk_c=st.t_milk_c,
+            t_amb_c=st.t_ambient_c,
+            trip_active=self.is_thermal_trip_active(),
+        )
+        self.heater_cell._refresh_telemetry(
+            duty=self.heater_cell.last_duty,
+            t_cell_c=st.t_cell_c,
+            t_amb_c=st.t_ambient_c,
+            t_inlet_c=st.t_ambient_c,
+            rh_inlet_pct=st.env_rh_pct,
+            airflow_lpm=0.0,
+            trip_active=self.is_thermal_trip_active(),
+        )
 
     def get_env(self) -> Dict:
         st = self.state
@@ -204,13 +272,18 @@ class MilkPlant:
             "manual_thermal_trip": st.manual_thermal_trip,
         }
 
-    def is_thermal_trip_active(self, trip_temp_c: float = 46.0) -> bool:
-        """Pengaman perangkat keras F5 (independen dari ESP32): memutus pemanas bila >46 C atau dipicu manual."""
-        return (
-            self.state.manual_thermal_trip
-            or self.state.t_plate_c >= trip_temp_c
-            or self.state.t_cell_c >= trip_temp_c
+    def is_thermal_trip_active(self, trip_temp_c: Optional[float] = None) -> bool:
+        """Pengaman perangkat keras F5 (independen dari ESP32): memutus pemanas bila >=ambang atau trip manual."""
+        if trip_temp_c is not None:
+            self.relay_f5.spec.trip_temp_c = float(trip_temp_c)
+        self.relay_f5.manual_trip = bool(self.state.manual_thermal_trip)
+        st_f5 = self.relay_f5.update(
+            t_plate_c=self.state.t_plate_c,
+            t_cell_c=self.state.t_cell_c,
+            load_current_a=self.heater_plate.last_telemetry.get("i_avg_a", 0.0),
+            supply_12v_v=self.psu.last_telemetry.get("v12_v", self.psu.spec.v12_set_v),
         )
+        return bool(st_f5["tripped"])
 
     def step(
         self,
@@ -221,15 +294,84 @@ class MilkPlant:
         v1_clean_on: bool,
         v2_sample_on: bool,
         sensor_vh: Dict[str, float],
-        trip_temp_c: float = 46.0,
+        trip_temp_c: Optional[float] = None,
     ):
-        """Memajukan fisika termal, aliran gas headspace, dan dinamika 4 sensor MOS selama dt_s detik."""
+        """Memajukan rantai listrik PSU -> Relai F5 -> HeaterPlate, termal, gas, & 4 sensor MOS."""
         st = self.state
 
-        # Relai pengaman panas F5 memotong daya pemanas secara fisik jika trip
+        # 0. Evaluasi Relai Pengaman Panas F5 & Sumber Daya PSU (droop, limit arus, OCP)
         trip_active = self.is_thermal_trip_active(trip_temp_c)
         eff_plate = 0.0 if trip_active else max(0.0, min(1.0, plate_duty))
         eff_cell = 0.0 if trip_active else max(0.0, min(1.0, cell_duty))
+
+        loads_12v_fixed: Dict[str, float] = {}
+        if pump_on:
+            loads_12v_fixed["pump"] = 0.40
+        if v1_clean_on:
+            loads_12v_fixed["valve_v1"] = 0.58
+        if v2_sample_on:
+            loads_12v_fixed["valve_v2"] = 0.58
+        if not trip_active:
+            loads_12v_fixed["relay_f5_coil"] = self.relay_f5.spec.coil_hold_current_a
+
+        resistive_12v: Dict[str, float] = {}
+        if eff_plate > 0.01 and not trip_active:
+            r_on = (
+                self.heater_plate.spec.resistance_ohm
+                + self.heater_plate.spec.mosfet_rds_on_ohm
+                + self.relay_f5.spec.contact_r_ohm
+                + self.extra_series_r_ohm
+            )
+            resistive_12v["heater_plate"] = r_on / eff_plate
+        if eff_cell > 0.01 and not trip_active:
+            r_cell_on = (
+                self.heater_cell.spec.resistance_ohm
+                + self.heater_cell.spec.mosfet_rds_on_ohm
+                + self.relay_f5.spec.contact_r_ohm
+                + self.extra_cell_series_r_ohm
+            )
+            resistive_12v["heater_cell"] = r_cell_on / eff_cell
+
+        loads_5v: Dict[str, float] = {}
+        if sensor_vh.get("mq135", 0.0) > 1.0:
+            loads_5v["mq135"] = 0.16
+        if sensor_vh.get("mq3b", 0.0) > 1.0:
+            loads_5v["mq3b"] = 0.16
+        if sensor_vh.get("tgs2602", 0.0) > 1.0:
+            loads_5v["tgs2602"] = 0.056
+        if sensor_vh.get("tgs2620", 0.0) > 1.0:
+            loads_5v["tgs2620"] = 0.042
+
+        loads_33v: Dict[str, float] = {"esp32": 0.16, "peripherals": 0.02}
+
+        psu_st = self.psu.evaluate_loads(
+            loads_12v_a=loads_12v_fixed,
+            loads_5v_a=loads_5v,
+            loads_33v_a=loads_33v,
+            resistive_12v_ohm=resistive_12v,
+        )
+
+        # Tegangan aktual dari PSU -> melewati kontak relai F5 -> masuk ke heater_plate & heater_cell!
+        i_hp_branch = psu_st["loads_12v_a"].get("heater_plate", 0.0)
+        i_hc_branch = psu_st["loads_12v_a"].get("heater_cell", 0.0)
+        f5_st = self.relay_f5.update(
+            t_plate_c=st.t_plate_c,
+            t_cell_c=st.t_cell_c,
+            load_current_a=i_hp_branch + i_hc_branch,
+            supply_12v_v=psu_st["v12_v"],
+        )
+        # Relai F5 hanya meneruskan daya jika tidak trip dan tegangan PSU aktif (>0,5V)
+        power_ok = (not f5_st["tripped"]) and (not psu_st["ocp_12v"]) and (psu_st["v12_v"] > 0.5)
+        v_relay_drop = i_hp_branch * self.extra_series_r_ohm
+        v_cell_relay_drop = i_hc_branch * self.extra_cell_series_r_ohm
+        v_to_heater = max(0.0, float(psu_st["v12_v"]) - float(f5_st["contact_v_drop_v"]) - v_relay_drop) if power_ok else 0.0
+        v_to_cell = max(0.0, float(psu_st["v12_v"]) - float(f5_st["contact_v_drop_v"]) - v_cell_relay_drop) if power_ok else 0.0
+        eff_trip = (not power_ok)
+
+        self.heater_plate.spec.supply_voltage_v = v_to_heater
+        self.heater_plate.spec.max_current_a = self.psu.spec.i12_max_a
+        self.heater_cell.spec.supply_voltage_v = v_to_cell
+        self.heater_cell.spec.max_current_a = self.psu.spec.i12_max_a
 
         # 1-3. Dinamika termal & konsentrasi gas tergantung mode lingkungan ("pneumatic" vs "direct")
         profile = (
@@ -238,53 +380,82 @@ class MilkPlant:
             else MILK_GAS_PROFILES.get(st.milk_class, st.custom_gas_ppm)
         )
 
-        if st.gas_mode == "direct":
-            # Mode paparan udara langsung: ppm, suhu ruang, dan RH langsung mengenai sensor
+        # 1. Dinamika termal pelat pemanas -> cawan susu menggunakan model fisika HeaterPlate nyata
+        st.t_plate_c, st.t_milk_c = self.heater_plate.step_thermal(
+            dt_s=dt_s,
+            duty=eff_plate,
+            t_plate_c=st.t_plate_c,
+            t_milk_c=st.t_milk_c,
+            t_amb_c=st.t_ambient_c,
+            trip_active=eff_trip,
+        )
+        if psu_st["limited_12v"]:
+            self.heater_plate.last_telemetry["current_limited"] = True
+
+        # 2. Dinamika termal & anti-kondensasi ruang sel sensor menggunakan model fisika HeaterCell nyata
+        is_sampling_hs = bool(pump_on and v2_sample_on and not v1_clean_on and st.lid_closed)
+        is_purging = bool(pump_on and v1_clean_on and not v2_sample_on)
+        airflow_lpm = 0.8 if (is_sampling_hs or is_purging) else 0.0
+        t_inlet_c = st.t_headspace_c if is_sampling_hs else st.t_ambient_c
+        rh_inlet_pct = st.rh_headspace_pct if is_sampling_hs else st.env_rh_pct
+
+        if st.gas_mode == "direct" and eff_cell <= 0.01:
+            # Mode paparan udara langsung (tanpa heater_cell aktif, mis. uji MQ-135): ikut suhu/RH ruang
             tau_direct = 1.6
             alpha = 1.0 - math.exp(-dt_s / tau_direct)
             for gas in GAS_KEYS:
                 tgt = float(st.custom_gas_ppm.get(gas, 0.0))
                 st.gas_chamber_ppm[gas] += (tgt - st.gas_chamber_ppm[gas]) * alpha
             st.t_cell_c += (st.t_ambient_c - st.t_cell_c) * alpha
-            st.t_headspace_c = st.t_ambient_c
+            st.t_headspace_c = 0.65 * st.t_milk_c + 0.35 * st.t_ambient_c + 1.2
             st.rh_cell_pct += (st.env_rh_pct - st.rh_cell_pct) * alpha
             st.rh_headspace_pct = st.rh_cell_pct
+            self.heater_cell._refresh_telemetry(
+                duty=0.0, t_cell_c=st.t_cell_c, t_amb_c=st.t_ambient_c,
+                t_inlet_c=st.t_ambient_c, rh_inlet_pct=st.env_rh_pct,
+                airflow_lpm=0.0, trip_active=eff_trip,
+            )
         else:
-            # 1. Dinamika termal pelat pemanas -> cawan susu (dirancang mencapai 30 C dalam ~40-60 detik)
-            p_plate = eff_plate * 2.2
-            st.t_plate_c += dt_s * (p_plate - 0.065 * (st.t_plate_c - st.t_milk_c) - 0.025 * (st.t_plate_c - st.t_ambient_c))
-            st.t_milk_c += dt_s * (0.048 * (st.t_plate_c - st.t_milk_c) - 0.008 * (st.t_milk_c - st.t_ambient_c))
-
-            # 2. Dinamika termal ruang sel sensor (target 36-37 C)
-            p_cell = eff_cell * 0.95
-            st.t_cell_c += dt_s * (p_cell - 0.022 * (st.t_cell_c - st.t_ambient_c))
+            st.t_cell_c, rh_cell_phys = self.heater_cell.step_thermal(
+                dt_s=dt_s,
+                duty=eff_cell,
+                t_cell_c=st.t_cell_c,
+                t_amb_c=st.t_ambient_c,
+                t_inlet_c=t_inlet_c,
+                rh_inlet_pct=rh_inlet_pct,
+                airflow_lpm=airflow_lpm,
+                trip_active=eff_trip,
+            )
+            if psu_st["limited_12v"]:
+                self.heater_cell.last_telemetry["current_limited"] = True
             st.t_headspace_c = 0.65 * st.t_milk_c + 0.35 * st.t_ambient_c + 1.2
 
-            # 3. Aliran gas ke ruang sel sensor tergantung pompa & posisi katup V1/V2
-            # Faktor penguapan headspace meningkat terhadap suhu susu (acuan 30 C)
-            evap_factor = math.exp(0.055 * (st.t_milk_c - 30.0))
-
-            if pump_on and v2_sample_on and not v1_clean_on and st.lid_closed:
-                # Mode PAPARAN: menarik gas headspace dari cawan susu ke sel sensor
-                tau_flow = 5.0
-                for gas, base_ppm in profile.items():
-                    tgt = base_ppm * evap_factor
-                    st.gas_chamber_ppm[gas] += (tgt - st.gas_chamber_ppm[gas]) * (1.0 - math.exp(-dt_s / tau_flow))
-                rh_cell_tgt = min(95.0, st.env_rh_pct + 8.0)
-            elif pump_on and v1_clean_on and not v2_sample_on:
-                # Mode BILAS / GARIS DASAR: membilas ruang sel dengan udara bersih kering
-                tau_purge = 6.0
-                for gas in st.gas_chamber_ppm:
-                    st.gas_chamber_ppm[gas] *= math.exp(-dt_s / tau_purge)
-                rh_cell_tgt = max(15.0, st.env_rh_pct - 3.0)
+            if st.gas_mode == "direct":
+                tau_direct = 1.6
+                alpha = 1.0 - math.exp(-dt_s / tau_direct)
+                for gas in GAS_KEYS:
+                    tgt = float(st.custom_gas_ppm.get(gas, 0.0))
+                    st.gas_chamber_ppm[gas] += (tgt - st.gas_chamber_ppm[gas]) * alpha
+                st.rh_cell_pct = rh_cell_phys
+                st.rh_headspace_pct = st.env_rh_pct
             else:
-                # Pompa mati -> peluruhan difusi lambat
-                for gas in st.gas_chamber_ppm:
-                    st.gas_chamber_ppm[gas] *= math.exp(-dt_s / 60.0)
-                rh_cell_tgt = st.env_rh_pct
+                # 3. Aliran gas ke ruang sel sensor tergantung pompa & posisi katup V1/V2
+                evap_factor = math.exp(0.055 * (st.t_milk_c - 30.0))
+                if is_sampling_hs:
+                    tau_flow = 5.0
+                    for gas, base_ppm in profile.items():
+                        tgt = base_ppm * evap_factor
+                        st.gas_chamber_ppm[gas] += (tgt - st.gas_chamber_ppm[gas]) * (1.0 - math.exp(-dt_s / tau_flow))
+                elif is_purging:
+                    tau_purge = 6.0
+                    for gas in st.gas_chamber_ppm:
+                        st.gas_chamber_ppm[gas] *= math.exp(-dt_s / tau_purge)
+                else:
+                    for gas in st.gas_chamber_ppm:
+                        st.gas_chamber_ppm[gas] *= math.exp(-dt_s / 60.0)
 
-            st.rh_cell_pct += (rh_cell_tgt - st.rh_cell_pct) * (1.0 - math.exp(-dt_s / 12.0))
-            st.rh_headspace_pct = max(55.0, min(95.0, 74.0 + 0.55 * (st.t_milk_c - 20.0)))
+                st.rh_cell_pct += (rh_cell_phys - st.rh_cell_pct) * (1.0 - math.exp(-dt_s / 4.0))
+                st.rh_headspace_pct = max(55.0, min(95.0, 74.0 + 0.55 * (st.t_milk_c - 20.0)))
 
         # 4. Majukan dinamika 4 sensor gas MOS berdasarkan VH yang benar-benar diterima lewat kabel
         for key, sensor_obj in (

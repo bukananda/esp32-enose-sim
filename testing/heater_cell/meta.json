@@ -1,0 +1,16 @@
+{
+  "id": "heater_cell",
+  "name": "Uji Heater Cell & Anti-Kondensasi (SHT31)",
+  "description": "Uji pemanas ruang sel sensor (PSU DC -> Relai SPDT -> Heater Cell -> DS18B20 + SHT31 0x45 + F5) dari udara Bandung 22 C / 78% RH menuju 36,5 C bebas kondensasi",
+  "lib": "libheater_cell_fw.so",
+  "default_env": {
+    "gas_mode": "pneumatic",
+    "preset": "baik",
+    "t_ambient_c": 22.0,
+    "t_milk_c": 22.0,
+    "t_cell_c": 22.0,
+    "rh_pct": 78.0,
+    "lid_closed": true,
+    "manual_thermal_trip": false
+  }
+}

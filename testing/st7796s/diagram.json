@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "author": "Simulasi ESP32",
+  "editor": "simulasi-esp32",
+  "parts": [
+    {
+      "id": "esp32",
+      "type": "esp32-wroom-32e",
+      "left": 160,
+      "top": 60,
+      "attrs": { "mcu": "ESP32-WROOM-32E-N8", "flash_mb": 8, "psram": false }
+    },
+    {
+      "id": "tft",
+      "type": "tft-st7796s",
+      "left": 510,
+      "top": 100,
+      "attrs": { "label": "TFT 4.0 ST7796S", "orientation": "landscape" }
+    },
+    {
+      "id": "btn_ganti",
+      "type": "pushbutton",
+      "left": 510,
+      "top": 330,
+      "attrs": { "label": "GANTI" }
+    }
+  ],
+  "connections": [
+    ["esp32:3V3",    "tft:VCC",       "#f97316", [[354, 370], [354, 120]]],
+    ["esp32:GND2",   "tft:GND",       "#111827", [[370, 350], [370, 140]]],
+    ["esp32:GPIO5",  "tft:CS",        "#0891b2", [[386, 230], [386, 160]]],
+    ["esp32:GPIO17", "tft:RST",       "#9333ea", [[402, 250], [402, 180]]],
+    ["esp32:GPIO16", "tft:DC",        "#d97706", [[418, 270], [418, 200]]],
+    ["esp32:GPIO23", "tft:MOSI",      "#06b6d4", [[434, 90],  [434, 220]]],
+    ["esp32:GPIO18", "tft:SCK",       "#2563eb", [[450, 210], [450, 240]]],
+    ["esp32:GPIO4",  "tft:LED",       "#16a34a", [[466, 290], [466, 260]]],
+    ["esp32:GPIO19", "tft:MISO",      "#4f46e5", [[482, 190], [482, 280]]],
+    ["esp32:GPIO15", "btn_ganti:SIG", "#2563eb", [[402, 330], [402, 348]]],
+    ["esp32:GND2",   "btn_ganti:GND", "#111827", [[370, 350], [370, 368]]]
+  ]
+}

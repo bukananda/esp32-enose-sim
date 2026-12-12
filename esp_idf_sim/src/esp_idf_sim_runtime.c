@@ -11,6 +11,7 @@
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "driver/ledc.h"
+#include "driver/spi_master.h"
 #include "esp_err.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
@@ -100,6 +101,7 @@ static bool            g_stop_requested = false;
 
 static uint64_t        g_sim_ms         = 0;
 static uint64_t        g_wake_ms        = 0;
+static uint64_t        g_limit_ms       = 999;
 static WroomBootState  g_boot_state     = BOOT_SPI_OK;
 static char            g_fault_msg[96]  = "";
 static uint8_t         g_strapping_bits = 0;
@@ -196,17 +198,26 @@ void vTaskDelay(const TickType_t xTicksToDelay) {
         pthread_exit(NULL);
     }
     uint64_t wait_ms = (xTicksToDelay > 0) ? (uint64_t)xTicksToDelay : 1ULL;
-    g_wake_ms = g_sim_ms + wait_ms;
+    uint64_t target = g_sim_ms + wait_ms;
+    /* Delay singkat (< batas slot 1 detik, mis. reset/init SPI 20-120 ms) langsung tuntas di slot yang sama */
+    if (target <= g_limit_ms) {
+        g_sim_ms = target;
+        pthread_mutex_unlock(&g_mtx);
+        return;
+    }
+
+    g_wake_ms = target;
     g_worker_paused = true;
     pthread_cond_broadcast(&g_cv);
 
-    while (!g_stop_requested && g_sim_ms < g_wake_ms) {
+    while (!g_stop_requested && g_limit_ms < g_wake_ms) {
         pthread_cond_wait(&g_cv, &g_mtx);
     }
     if (g_stop_requested) {
         pthread_mutex_unlock(&g_mtx);
         pthread_exit(NULL);
     }
+    g_sim_ms = g_wake_ms;
     g_worker_paused = false;
     pthread_mutex_unlock(&g_mtx);
 }
@@ -472,6 +483,109 @@ esp_err_t onewire_ds18b20_read_scratchpad(onewire_bus_handle_t bus, int device_i
     return (rc == 0) ? ESP_OK : ESP_FAIL;
 }
 
+/* ==================== Implementasi driver/spi_master.h (ESP-IDF v5.x) ==================== */
+
+typedef struct {
+    bool initialized;
+    int sck;
+    int miso;
+    int mosi;
+} SimSpiBus;
+
+struct spi_device_t {
+    spi_host_device_t host;
+    int cs_gpio;
+    uint32_t clk_hz;
+};
+
+static SimSpiBus g_spi_buses[SPI_HOST_MAX];
+
+esp_err_t spi_bus_initialize(spi_host_device_t host_id, const spi_bus_config_t *bus_config, spi_dma_chan_t dma_chan) {
+    (void)dma_chan;
+    if (host_id < SPI1_HOST || host_id >= SPI_HOST_MAX || !bus_config) return ESP_ERR_INVALID_ARG;
+    int sck = bus_config->sclk_io_num;
+    int mosi = bus_config->mosi_io_num;
+    int miso = bus_config->miso_io_num;
+
+    if (sck >= 0 && (!is_valid_esp32_gpio(sck) || is_spi_flash_gpio(sck) || is_input_only_gpio(sck))) {
+        sim_emit_log("WROOM", "DITOLAK (SPI): SCK GPIO%d tidak valid sebagai output ESP32!", sck);
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (mosi >= 0 && (!is_valid_esp32_gpio(mosi) || is_spi_flash_gpio(mosi) || is_input_only_gpio(mosi))) {
+        sim_emit_log("WROOM", "DITOLAK (SPI): MOSI GPIO%d tidak valid sebagai output ESP32!", mosi);
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (miso >= 0 && (!is_valid_esp32_gpio(miso) || is_spi_flash_gpio(miso))) {
+        sim_emit_log("WROOM", "DITOLAK (SPI): MISO GPIO%d tidak valid pada ESP32!", miso);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    g_spi_buses[host_id].initialized = true;
+    g_spi_buses[host_id].sck = sck;
+    g_spi_buses[host_id].miso = miso;
+    g_spi_buses[host_id].mosi = mosi;
+
+    if (g_cb_bound && g_cb.spi_init) {
+        g_cb.spi_init((int)host_id, sck, miso, mosi, -1, 15000000U);
+    }
+    return ESP_OK;
+}
+
+esp_err_t spi_bus_free(spi_host_device_t host_id) {
+    if (host_id < SPI1_HOST || host_id >= SPI_HOST_MAX) return ESP_ERR_INVALID_ARG;
+    g_spi_buses[host_id].initialized = false;
+    return ESP_OK;
+}
+
+esp_err_t spi_bus_add_device(spi_host_device_t host_id, const spi_device_interface_config_t *dev_config, spi_device_handle_t *handle) {
+    if (host_id < SPI1_HOST || host_id >= SPI_HOST_MAX || !dev_config || !handle) return ESP_ERR_INVALID_ARG;
+    if (!g_spi_buses[host_id].initialized) return ESP_ERR_INVALID_STATE;
+    struct spi_device_t *dev = (struct spi_device_t *)calloc(1, sizeof(*dev));
+    if (!dev) return ESP_ERR_NO_MEM;
+    dev->host = host_id;
+    dev->cs_gpio = dev_config->spics_io_num;
+    dev->clk_hz = (dev_config->clock_speed_hz > 0) ? (uint32_t)dev_config->clock_speed_hz : 15000000U;
+    if (g_cb_bound && g_cb.spi_init) {
+        g_cb.spi_init((int)host_id, g_spi_buses[host_id].sck, g_spi_buses[host_id].miso,
+                      g_spi_buses[host_id].mosi, dev->cs_gpio, dev->clk_hz);
+    }
+    *handle = dev;
+    return ESP_OK;
+}
+
+esp_err_t spi_bus_remove_device(spi_device_handle_t handle) {
+    free(handle);
+    return ESP_OK;
+}
+
+esp_err_t spi_device_polling_transmit(spi_device_handle_t handle, spi_transaction_t *trans_desc) {
+    if (!handle || !trans_desc) return ESP_ERR_INVALID_ARG;
+    if (!g_cb_bound || !g_cb.spi_transfer) return ESP_FAIL;
+
+    int byte_len = (int)((trans_desc->length + 7U) / 8U);
+    if (byte_len <= 0) return ESP_OK;
+
+    const uint8_t *tx = (trans_desc->flags & SPI_TRANS_USE_TXDATA)
+        ? trans_desc->tx_data
+        : (const uint8_t *)trans_desc->tx_buffer;
+    uint8_t *rx = (trans_desc->flags & SPI_TRANS_USE_RXDATA)
+        ? trans_desc->rx_data
+        : (uint8_t *)trans_desc->rx_buffer;
+
+    if (handle->cs_gpio >= 0) {
+        gpio_set_level((gpio_num_t)handle->cs_gpio, 0);
+    }
+    int rc = g_cb.spi_transfer((int)handle->host, tx, rx, byte_len);
+    if (handle->cs_gpio >= 0) {
+        gpio_set_level((gpio_num_t)handle->cs_gpio, 1);
+    }
+    return (rc == 0) ? ESP_OK : ESP_FAIL;
+}
+
+esp_err_t spi_device_transmit(spi_device_handle_t handle, spi_transaction_t *trans_desc) {
+    return spi_device_polling_transmit(handle, trans_desc);
+}
+
 /* ==================== Implementasi esp_http_client.h (ESP-IDF v5.x) ==================== */
 
 struct esp_http_client {
@@ -559,9 +673,11 @@ void fw_setup(void) {
     memset(g_ledc_ch_gpio, 0, sizeof(g_ledc_ch_gpio));
     memset(g_ledc_ch_timer, 0, sizeof(g_ledc_ch_timer));
     memset(g_ledc_ch_pending_duty, 0, sizeof(g_ledc_ch_pending_duty));
+    memset(g_spi_buses, 0, sizeof(g_spi_buses));
 
     g_sim_ms = 0;
     g_wake_ms = 0;
+    g_limit_ms = 999;
     g_stop_requested = false;
     g_worker_exited = false;
     g_worker_paused = false;
@@ -625,13 +741,14 @@ void fw_loop_1s(void) {
     }
 
     if (!g_thread_alive || g_worker_exited || g_boot_state != BOOT_SPI_OK) {
+        g_limit_ms += 1000ULL;
         g_sim_ms += 1000ULL;
         return;
     }
 
     pthread_mutex_lock(&g_mtx);
-    g_sim_ms += 1000ULL;
-    if (g_sim_ms >= g_wake_ms) {
+    g_limit_ms += 1000ULL;
+    if (g_limit_ms >= g_wake_ms) {
         g_worker_paused = false;
         pthread_cond_broadcast(&g_cv);
         while (!g_worker_paused && !g_worker_exited) {

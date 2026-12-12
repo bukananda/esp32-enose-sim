@@ -16,9 +16,9 @@ from pathlib import Path
 from typing import Optional
 
 if __name__ == "__main__" and __package__ is None:
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from sensors.base_mos import BaseMosSensor, MosSensorSpec
+from component.sensors.base_mos import BaseMosSensor, MosSensorSpec
 
 TGS2602_SPEC = MosSensorSpec(
     model="TGS2602-B00",

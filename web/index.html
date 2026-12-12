@@ -361,6 +361,54 @@
     font-family: "JetBrains Mono", Consolas, monospace; line-height: 1.45;
     white-space: pre-line;
   }
+
+  /* Panel Inspector Konfigurasi Komponen (kanan atas kanvas, muncul saat klik kiri komponen) */
+  #comp-inspector {
+    position: fixed; top: 56px; right: 12px; z-index: 27;
+    width: 298px; max-height: calc(100vh - 90px);
+    background: rgba(255, 255, 255, 0.97);
+    backdrop-filter: blur(8px);
+    border: 1px solid #cbd5e1; border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+    display: none; flex-direction: column; overflow: hidden;
+  }
+  #comp-inspector.open { display: flex; }
+  #insp-head {
+    display: flex; align-items: center; gap: 7px;
+    padding: 8px 11px; background: #fff7ed; border-bottom: 1px solid #fed7aa;
+  }
+  #insp-title { font-size: 12.5px; font-weight: 700; color: #9a3412; }
+  #insp-badge {
+    font-size: 10.5px; font-weight: 600; color: #c2410c;
+    background: #ffedd5; border: 1px solid #fdba74; border-radius: 999px;
+    padding: 1px 7px; white-space: nowrap;
+  }
+  #insp-close {
+    margin-left: auto; border: none; background: transparent; cursor: pointer;
+    font-size: 15px; line-height: 1; color: #9a3412; padding: 2px 5px; border-radius: 4px;
+  }
+  #insp-close:hover { background: #fed7aa; }
+  #insp-body {
+    padding: 9px 11px 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+  }
+  #insp-live {
+    background: #0f172a; color: #e2e8f0; border: 1px solid #334155; border-radius: 7px;
+    padding: 7px 8px; font-size: 10.5px;
+    font-family: "JetBrains Mono", Consolas, monospace; line-height: 1.5;
+    white-space: pre-line;
+  }
+  #insp-live .hot { color: #fb923c; font-weight: 700; }
+  #insp-live .ok  { color: #4ade80; font-weight: 700; }
+  #insp-live .lim { color: #f87171; font-weight: 700; }
+  .insp-foot {
+    display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    padding-top: 4px; border-top: 1px solid #e2e8f0;
+  }
+  .insp-btn {
+    padding: 4px 9px; font-size: 11px; font-weight: 600; border-radius: 5px;
+    border: 1px solid #cbd5e1; background: #ffffff; color: #334155; cursor: pointer;
+  }
+  .insp-btn:hover { background: #f1f5f9; border-color: #94a3b8; }
 </style>
 </head>
 <body>
@@ -471,6 +519,22 @@
     </div>
 
     <div id="env-live">Ruang sensor: menunggu simulasi...</div>
+  </div>
+</div>
+
+<div id="comp-inspector">
+  <div id="insp-head">
+    <span id="insp-title">Heater Plate</span>
+    <span id="insp-badge">12V · 3.6Ω</span>
+    <button id="insp-close" title="Tutup panel konfigurasi">&times;</button>
+  </div>
+  <div id="insp-body">
+    <div id="insp-live">Menunggu telemetri termal...</div>
+    <div id="insp-controls"></div>
+    <div class="insp-foot">
+      <span style="font-size:10px;color:#64748b">Otomatis tersimpan ke diagram</span>
+      <button id="insp-reset" class="insp-btn">Reset Default</button>
+    </div>
   </div>
 </div>
 
@@ -663,6 +727,7 @@
     if (kind === "pwr_3v3") return "#f97316";
     if (kind === "gnd") return "#111827";
     if (kind === "i2c") return "#3b82f6";
+    if (kind === "spi") return "#06b6d4";
     if (kind === "analog") return "#10b981";
     if (kind === "onewire") return "#d97706";
     if (kind === "gpio_in") return "#8b5cf6";
@@ -1005,6 +1070,71 @@
           fill: "#1a2e05", "font-size": 10.5, "font-weight": 700, "fill-opacity": 0.75
         }, "LCD 20x4 I2C (0x27)"));
       }
+    } else if (t === "tft-st7796s") {
+      // Modul PCB merah 4.0" TFT SPI Sitronix ST7796S (480x320 lanskap)
+      const tft = lastSnapshot?.physical?.tft_displays?.[part.id] || null;
+      const isLit = Boolean(tft && tft.powered && tft.backlight_on && tft.sleep_out && tft.display_on);
+      const isPowered = Boolean(tft && tft.powered);
+      const rev = tft ? tft.frame_revision : 0;
+
+      // 1. Papan PCB merah khas modul TFT SPI 4.0 inci
+      g.appendChild(el("rect", {
+        class: "part-body part-outline", x: 0, y: 0, width: w, height: h, rx: 8,
+        fill: "#991b1b", stroke: "#7f1d1d", "stroke-width": 1.8
+      }));
+      // 4 lubang baut sudut PCB
+      for (const [hx, hy] of [[10, 10], [w - 10, 10], [10, h - 10], [w - 10, h - 10]]) {
+        g.appendChild(el("circle", { cx: hx, cy: hy, r: 4.5, fill: "#d97706", stroke: "#f59e0b", "stroke-width": 0.8 }));
+        g.appendChild(el("circle", { cx: hx, cy: hy, r: 2.3, fill: "#ffffff" }));
+      }
+      // Header pin plastik hitam di kiri
+      g.appendChild(el("rect", { x: -3, y: 12, width: 7, height: 176, rx: 2, fill: "#0f172a", stroke: "#334155", "stroke-width": 0.8 }));
+
+      // 2. Bezel kaca hitam 3:2 (x=54..306 -> 252x176, layar aktif 240x160 = tepat 480:320!)
+      const bx = 54, by = 12, bw = 252, bh = 176;
+      const sx = 60, sy = 18, sw = 240, sh = 160;
+      g.appendChild(el("rect", {
+        x: bx, y: by, width: bw, height: bh, rx: 5,
+        fill: "#0b0f17", stroke: "#1f2937", "stroke-width": 1.6
+      }));
+      g.appendChild(el("rect", {
+        x: sx, y: sy, width: sw, height: sh, rx: 2,
+        fill: isLit ? "#000000" : (isPowered ? "#111827" : "#090d14"),
+        stroke: isLit ? "#334155" : "#1e293b", "stroke-width": 1
+      }));
+
+      if (isLit && tft && tft.pixel_write_count > 0) {
+        // Render langsung framebuffer GRAM asli ST7796S (PNG 480x320)
+        const img = el("image", {
+          x: sx, y: sy, width: sw, height: sh,
+          href: `/api/sim/tft/${encodeURIComponent(part.id)}.png?rev=${rev}&inv=${tft.inversion_on ? 1 : 0}&idle=${tft.idle_mode ? 1 : 0}&bl=${tft.backlight_on ? 1 : 0}`,
+          preserveAspectRatio: "none",
+          style: "image-rendering: auto;"
+        });
+        g.appendChild(img);
+      } else {
+        const msg1 = !isPowered ? "ST7796S 4.0\" TFT (OFF)"
+          : (!tft.backlight_on ? "ST7796S (BACKLIGHT OFF)"
+          : (!tft.sleep_out ? "ST7796S (SLEEP IN)"
+          : (!tft.display_on ? "ST7796S (DISPLAY OFF)" : "ST7796S 480x320 SIAP")));
+        g.appendChild(el("text", {
+          x: sx + sw / 2, y: sy + sh / 2 - 4, "text-anchor": "middle",
+          fill: isPowered ? "#64748b" : "#475569", "font-size": 10.5, "font-weight": 700
+        }, msg1));
+        g.appendChild(el("text", {
+          x: sx + sw / 2, y: sy + sh / 2 + 12, "text-anchor": "middle",
+          fill: "#475569", "font-size": 8.5
+        }, "4-Line SPI | 320x480 RGB565"));
+      }
+
+      // Silkscreen bawah bezel
+      const statusTxt = tft
+        ? `ST7796S ${tft.width}x${tft.height} | ${tft.colmod} | ${tft.current_ma}mA`
+        : "4.0\" TFT SPI ST7796S";
+      g.appendChild(el("text", {
+        x: bx + bw / 2, y: h - 3.5, "text-anchor": "middle",
+        fill: "#fecaca", "font-size": 7.5, "font-weight": 700, "letter-spacing": "0.2px"
+      }, statusTxt));
     } else if (t === "led") {
       const cMap = { green: "#22c55e", yellow: "#eab308", red: "#ef4444" };
       const c = cMap[part.attrs?.color] || "#22c55e";
@@ -1023,6 +1153,250 @@
         cx: w - 22, cy: h / 2, r: 12, fill: c,
         "fill-opacity": lit ? 1.0 : 0.28, stroke: "#374151", "stroke-width": 1.2
       }));
+    } else if (t === "pushbutton") {
+      // Tombol tekan taktil yang bisa langsung diklik pada kanvas!
+      const lbl = String(part.attrs?.label || part.id.toUpperCase());
+      g.appendChild(el("rect", {
+        class: "part-body part-outline", x: 0, y: 0, width: w, height: h, rx: 8,
+        fill: "#f8fafc", stroke: "#475569", "stroke-width": 1.6
+      }));
+      // Rangka logam tombol taktil
+      const bx = w - 42, by = 6, bs = 34;
+      g.appendChild(el("rect", {
+        x: bx, y: by, width: bs, height: bs, rx: 4,
+        fill: "#e2e8f0", stroke: "#64748b", "stroke-width": 1.1
+      }));
+      // 4 baut sudut mini rangka taktil
+      for (const [cx, cy] of [[bx + 4, by + 4], [bx + bs - 4, by + 4], [bx + 4, by + bs - 4], [bx + bs - 4, by + bs - 4]]) {
+        g.appendChild(el("circle", { cx, cy, r: 1.8, fill: "#94a3b8" }));
+      }
+      // Tombol bundar yang bisa diklik langsung oleh pengguna
+      const cap = el("circle", {
+        cx: bx + bs / 2, cy: by + bs / 2, r: 11.5,
+        fill: "#2563eb", stroke: "#1e40af", "stroke-width": 1.5,
+        style: "cursor: pointer;"
+      });
+      const capHi = el("circle", {
+        cx: bx + bs / 2 - 3, cy: by + bs / 2 - 3, r: 3.5,
+        fill: "#93c5fd", "fill-opacity": 0.6, "pointer-events": "none"
+      });
+      cap.addEventListener("mousedown", (e) => {
+        if (e.button !== 0 || wiringStart) return;
+        e.stopPropagation();
+        cap.setAttribute("fill", "#1d4ed8");
+        cap.setAttribute("r", "10.3");
+      });
+      cap.addEventListener("mouseup", (e) => {
+        if (e.button !== 0 || wiringStart) return;
+        e.stopPropagation();
+        cap.setAttribute("fill", "#2563eb");
+        cap.setAttribute("r", "11.5");
+      });
+      cap.addEventListener("mouseleave", () => {
+        cap.setAttribute("fill", "#2563eb");
+        cap.setAttribute("r", "11.5");
+      });
+      cap.addEventListener("click", async (e) => {
+        if (wiringStart) return;
+        e.stopPropagation();
+        serialDrawer.classList.remove("hidden");
+        updateStatusBarPosition();
+        setStatus(`Tombol '${lbl}' ditekan...`);
+        try {
+          await postSim("/api/sim/button", { label: lbl });
+        } catch (_) {}
+      });
+      g.appendChild(cap);
+      g.appendChild(capHi);
+      g.appendChild(el("text", {
+        x: bx + bs / 2, y: h - 3.5, "text-anchor": "middle",
+        fill: "#1e293b", "font-size": 8.5, "font-weight": 700, "pointer-events": "none"
+      }, lbl));
+    } else if (t === "power-relay") {
+      // Modul Relai Daya 1-Kanal SPDT dengan animasi kontak mekanis COM->NO / COM->NC
+      const rel = lastSnapshot?.physical?.relays?.[part.id] || null;
+      const on = Boolean(rel && rel.energized);
+      const vCoil = Number(part.attrs?.coil_voltage_v ?? 5.0);
+      const rc = Number(part.attrs?.contact_r_ohm ?? 0.05);
+
+      // Badan PCB biru relai
+      g.appendChild(el("rect", {
+        class: "part-body part-outline", x: 0, y: 0, width: w, height: h, rx: 8,
+        fill: "#1e3a8a", stroke: on ? "#22c55e" : "#3b82f6", "stroke-width": on ? 2.1 : 1.6
+      }));
+      // Kotak kubus relai Songle di tengah
+      g.appendChild(el("rect", {
+        x: 34, y: 7, width: 66, height: 48, rx: 4,
+        fill: "#0f172a", stroke: "#334155", "stroke-width": 1.1
+      }));
+      // LED indikator koil aktif di kiri atas kubus
+      if (on) {
+        g.appendChild(el("circle", { cx: 43, cy: 16, r: 6.5, fill: "#22c55e", "fill-opacity": 0.45 }));
+      }
+      g.appendChild(el("circle", {
+        cx: 43, cy: 16, r: 3.2,
+        fill: on ? "#4ade80" : "#334155", stroke: "#cbd5e1", "stroke-width": 0.7
+      }));
+      // Diagram kontak mekanis SPDT (NO atas, COM tengah, NC bawah)
+      const cxCom = 62, cyCom = 31;
+      const cxNo = 88, cyNo = 18;
+      const cxNc = 88, cyNc = 44;
+      g.appendChild(el("circle", { cx: cxNo, cy: cyNo, r: 2.8, fill: on ? "#4ade80" : "#64748b" }));
+      g.appendChild(el("circle", { cx: cxNc, cy: cyNc, r: 2.8, fill: !on ? "#fbbf24" : "#64748b" }));
+      g.appendChild(el("circle", { cx: cxCom, cy: cyCom, r: 3.0, fill: "#e2e8f0" }));
+      // Lengan sakelar bergerak antara NO dan NC!
+      g.appendChild(el("line", {
+        x1: cxCom, y1: cyCom,
+        x2: on ? cxNo : cxNc, y2: on ? cyNo : cyNc,
+        stroke: on ? "#4ade80" : "#fbbf24",
+        "stroke-width": 2.4, "stroke-linecap": "round"
+      }));
+      // Simbol koil kecil di kiri
+      g.appendChild(el("rect", {
+        x: 39, y: 26, width: 13, height: 18, rx: 2,
+        fill: on ? "#166534" : "#1e293b", stroke: on ? "#4ade80" : "#64748b", "stroke-width": 1
+      }));
+      g.appendChild(el("text", {
+        x: 67, y: 65, "text-anchor": "middle",
+        fill: on ? "#86efac" : "#fde68a",
+        "font-size": 8.2, "font-weight": 700
+      }, on ? "ON (COM-NO)" : "OFF (COM-NC)"));
+      g.appendChild(el("text", {
+        x: 67, y: 74, "text-anchor": "middle", fill: "#bfdbfe",
+        "font-size": 7.0
+      }, `${vCoil}V · ${(rc * 1000).toFixed(0)}mΩ`));
+    } else if (t === "heater-mosfet") {
+      // Visual pemanas MOSFET 12V dengan indikator pendaran panas & suhu langsung
+      const role = String(part.attrs?.role || "plate").toLowerCase();
+      const act = lastSnapshot?.physical?.actuators?.[part.id] || null;
+      const duty = Number(act?.duty || 0);
+      const hp = (role === "plate") ? lastSnapshot?.physical?.heater_plate : null;
+      const hc = (role === "cell") ? lastSnapshot?.physical?.heater_cell : null;
+      const tCur = (role === "plate")
+        ? Number(hp?.t_plate_c ?? lastSnapshot?.plant?.t_plate_c ?? 24.0)
+        : Number(hc?.t_cell_c ?? lastSnapshot?.plant?.t_cell_c ?? 22.0);
+      const heatAlpha = Math.max(0, Math.min(0.85, duty * 0.55 + Math.max(0, (tCur - 25) / 25) * 0.35));
+
+      g.appendChild(el("rect", {
+        class: "part-body part-outline", x: 0, y: 0, width: w, height: h, rx: 8,
+        fill: duty > 0.01 ? "#ffedd5" : "#fff7ed",
+        stroke: duty > 0.01 ? "#ea580c" : "#fb923c",
+        "stroke-width": duty > 0.01 ? 2.1 : 1.6
+      }));
+      // Lapisan pendaran panas lembut di sisi kanan badan pelat/sel
+      if (heatAlpha > 0.04) {
+        g.appendChild(el("rect", {
+          x: 34, y: 6, width: w - 40, height: h - 12, rx: 5,
+          fill: "#ef4444", "fill-opacity": (heatAlpha * 0.28).toFixed(2)
+        }));
+      }
+      // Ikon koil pemanas gelombang di bagian atas kanan
+      g.appendChild(el("path", {
+        d: `M 44 18 Q 50 11 56 18 T 68 18 T 80 18 T 92 18 T 104 18`,
+        fill: "none",
+        stroke: duty > 0.01 ? "#dc2626" : "#9a3412",
+        "stroke-width": duty > 0.01 ? 2.2 : 1.4,
+        "stroke-linecap": "round"
+      }));
+      const titleText = part.attrs?.label || (role === "plate" ? "PELAT" : "SEL");
+      g.appendChild(el("text", {
+        x: 74, y: 35, "text-anchor": "middle", fill: "#7c2d12",
+        "font-size": 10, "font-weight": 700
+      }, titleText));
+      const subTxt = (role === "plate" && hp)
+        ? `${tCur.toFixed(1)}°C · ${Math.round(duty * 100)}%`
+        : (role === "cell" && hc)
+        ? `${tCur.toFixed(1)}°C · ${Math.round(duty * 100)}%`
+        : `${role} · ${Math.round(duty * 100)}%`;
+      g.appendChild(el("text", {
+        x: 74, y: 48, "text-anchor": "middle",
+        fill: duty > 0.01 ? "#c2410c" : "#6b7280",
+        "font-size": 8.6, "font-weight": 600
+      }, subTxt));
+      if (role === "plate") {
+        const rOhm = Number(part.attrs?.resistance_ohm ?? 3.6);
+        const area = Number(part.attrs?.surface_area_cm2 ?? 36);
+        g.appendChild(el("text", {
+          x: 74, y: 59, "text-anchor": "middle", fill: "#9a3412",
+          "font-size": 7.5
+        }, `${rOhm}Ω · ${area}cm²`));
+      } else {
+        const rOhm = Number(part.attrs?.resistance_ohm ?? 10.0);
+        const vol = Number(part.attrs?.chamber_volume_ml ?? 150);
+        g.appendChild(el("text", {
+          x: 74, y: 59, "text-anchor": "middle", fill: "#9a3412",
+          "font-size": 7.5
+        }, `${rOhm}Ω · ${vol}mL`));
+      }
+    } else if (t === "dc-psu") {
+      // Sumber Daya DC 2-pin (V+ / GND) dengan layar meter V & A langsung
+      const psu = lastSnapshot?.physical?.psu || null;
+      const en = part.attrs?.enabled !== false;
+      const vSet = Number(part.attrs?.v_set_v ?? 12.0);
+      const rInt = Number(part.attrs?.r_internal_ohm ?? 0.08);
+      const vAct = psu ? Number(psu.v12_v) : (en ? vSet : 0);
+      const iAct = psu ? Number(psu.i12_a) : 0;
+      const isLim = Boolean(psu && (psu.limited_12v || psu.ocp_12v));
+
+      g.appendChild(el("rect", {
+        class: "part-body part-outline", x: 0, y: 0, width: w, height: h, rx: 8,
+        fill: en ? "#fef3c7" : "#f1f5f9",
+        stroke: isLim ? "#dc2626" : (en ? "#d97706" : "#94a3b8"),
+        "stroke-width": isLim ? 2.1 : 1.6
+      }));
+      // Layar meter digital mini di sisi kiri
+      g.appendChild(el("rect", {
+        x: 8, y: 8, width: 78, height: 38, rx: 4,
+        fill: "#0f172a", stroke: isLim ? "#ef4444" : "#334155", "stroke-width": 1.1
+      }));
+      g.appendChild(el("text", {
+        x: 47, y: 24, "text-anchor": "middle",
+        fill: !en ? "#64748b" : (isLim ? "#f87171" : "#4ade80"),
+        "font-family": "JetBrains Mono, Consolas, monospace",
+        "font-size": 10.5, "font-weight": 700
+      }, en ? `${vAct.toFixed(1)}V` : "OFF"));
+      g.appendChild(el("text", {
+        x: 47, y: 39, "text-anchor": "middle",
+        fill: isLim ? "#fbbf24" : "#38bdf8",
+        "font-family": "JetBrains Mono, Consolas, monospace",
+        "font-size": 9.5, "font-weight": 700
+      }, `${iAct.toFixed(2)}A`));
+      g.appendChild(el("text", {
+        x: 47, y: 58, "text-anchor": "middle", fill: "#92400e",
+        "font-size": 8.5, "font-weight": 700
+      }, "PSU DC"));
+      g.appendChild(el("text", {
+        x: 47, y: 68, "text-anchor": "middle", fill: "#78350f",
+        "font-size": 7.2
+      }, `Ri=${rInt.toFixed(2)}Ω`));
+    } else if (t === "thermal-trip") {
+      const f5 = lastSnapshot?.physical?.relay_f5 || null;
+      const tripped = Boolean(f5 && f5.tripped);
+      const thr = Number(part.attrs?.trip_temp_c ?? 46.0);
+      g.appendChild(el("rect", {
+        class: "part-body part-outline", x: 0, y: 0, width: w, height: h, rx: 8,
+        fill: tripped ? "#fee2e2" : "#fef2f2",
+        stroke: tripped ? "#b91c1c" : "#dc2626",
+        "stroke-width": tripped ? 2.2 : 1.6
+      }));
+      g.appendChild(el("circle", {
+        cx: w - 14, cy: 13, r: 4.5,
+        fill: tripped ? "#ef4444" : "#22c55e",
+        stroke: "#ffffff", "stroke-width": 1
+      }));
+      g.appendChild(el("text", {
+        x: w / 2 + 10, y: 24, "text-anchor": "middle", fill: "#7f1d1d",
+        "font-size": 10, "font-weight": 700
+      }, part.attrs?.label || "TRIP_F5"));
+      g.appendChild(el("text", {
+        x: w / 2 + 10, y: 38, "text-anchor": "middle",
+        fill: tripped ? "#b91c1c" : "#15803d",
+        "font-size": 8.5, "font-weight": 700
+      }, tripped ? "TRIP! (0V)" : `AMAN (<${thr.toFixed(0)}°C)`));
+      g.appendChild(el("text", {
+        x: w / 2 + 10, y: 50, "text-anchor": "middle", fill: "#6b7280",
+        "font-size": 7.5
+      }, `Hyst ${Number(part.attrs?.hysteresis_c ?? 3).toFixed(1)}°C`));
     } else if (t === "psu-rail") {
       g.appendChild(el("rect", {
         class: "part-body part-outline", x: 0, y: 0, width: w, height: h, rx: 8,
@@ -1088,7 +1462,7 @@
 
   function renderAllParts() {
     layerParts.innerHTML = "";
-    const darkBgTypes = new Set(["esp32-wroom-32e", "mq135", "mq3b", "tgs2602", "tgs2620", "lcd2004-i2c"]);
+    const darkBgTypes = new Set(["esp32-wroom-32e", "mq135", "mq3b", "tgs2602", "tgs2620", "lcd2004-i2c", "tft-st7796s", "power-relay"]);
 
     for (const part of parts) {
       const spec = catalog[part.type];
@@ -1411,6 +1785,7 @@
     layerWires.querySelectorAll(".wire-group").forEach(g => {
       g.classList.toggle("selected", selectedWireIdxs.has(Number(g.getAttribute("data-idx"))));
     });
+    if (typeof updateComponentInspector === "function") updateComponentInspector();
   }
 
   function renderAll() {
@@ -2160,6 +2535,7 @@
       }
       syncEnvFromSnapshot(data.snapshot);
       renderAllParts();
+      if (typeof refreshInspectorLive === "function") refreshInspectorLive(data.snapshot);
     }
   }
 
@@ -2180,40 +2556,94 @@
     } catch (_) {}
   }
 
+  const tabClientId = "tab-" + Math.random().toString(36).slice(2, 10);
+  let simRunGen = 0;
+  let activeRunOwner = null;
+
   async function rebootSim() {
     serialDrawer.classList.remove("hidden");
     updateStatusBarPosition();
-    await postSim("/api/sim/reset");
+    if (simRunning) {
+      // Restart siklus 1 detik secara bersih agar tidak terjadi lompatan tick setelah reset
+      if (simTimer) { clearTimeout(simTimer); simTimer = null; }
+      const myGen = ++simRunGen;
+      activeRunOwner = `${tabClientId}-${myGen}`;
+      await postSim("/api/sim/reset", { run_owner: activeRunOwner });
+      if (simRunning && myGen === simRunGen) scheduleNextSimTick(myGen);
+    } else {
+      await postSim("/api/sim/reset");
+    }
   }
 
   function stopSimLoop() {
     simRunning = false;
-    if (simTimer) { clearInterval(simTimer); simTimer = null; }
+    simRunGen++;
+    activeRunOwner = null;
+    if (simTimer) { clearTimeout(simTimer); simTimer = null; }
     btnRun.innerHTML = "&#9654; Jalankan";
     btnRun.classList.remove("active");
     serialDot.classList.remove("running");
+  }
+
+  function scheduleNextSimTick(myGen) {
+    if (!simRunning || myGen !== simRunGen) return;
+    if (simTimer) { clearTimeout(simTimer); simTimer = null; }
+    const isVideoMode = (activeMode === "testing/st7796s" && lastSnapshot?.firmware?.state === "VIDEO_NYAN");
+    const intervalMs = isVideoMode ? 320 : 1000;
+    simTimer = setTimeout(async () => {
+      simTimer = null;
+      if (!simRunning || myGen !== simRunGen) return;
+      if (simBusy) {
+        scheduleNextSimTick(myGen);
+        return;
+      }
+      simBusy = true;
+      try {
+        const data = await postSim("/api/sim/step", {
+          seconds: 1,
+          auto: true,
+          run_owner: activeRunOwner,
+        });
+        if (data && data.stale) {
+          stopSimLoop();
+          setStatus("Simulasi dijeda di tab ini karena tab lain sedang menjalankan ESP32");
+          return;
+        }
+      } catch (_) {
+      } finally {
+        simBusy = false;
+      }
+      if (simRunning && myGen === simRunGen) {
+        scheduleNextSimTick(myGen);
+      }
+    }, intervalMs);
   }
 
   async function startSimLoop() {
     if (simRunning) return;
     serialDrawer.classList.remove("hidden");
     updateStatusBarPosition();
+    if (simTimer) { clearTimeout(simTimer); simTimer = null; }
     simRunning = true;
+    const myGen = ++simRunGen;
+    activeRunOwner = `${tabClientId}-${myGen}`;
     btnRun.innerHTML = "&#9208; Jeda";
     btnRun.classList.add("active");
     serialDot.classList.add("running");
 
-    await postSim("/api/sim/reset");
-    simTimer = setInterval(async () => {
-      if (!simRunning || simBusy) return;
-      simBusy = true;
-      try {
-        await postSim("/api/sim/step", { seconds: 1 });
-      } catch (_) {
-      } finally {
-        simBusy = false;
+    try {
+      const alreadyAdvanced = Boolean(lastSnapshot && Number(lastSnapshot.sim_time_s || 0) > 0);
+      if (alreadyAdvanced) {
+        await postSim("/api/sim/sync", { run_owner: activeRunOwner });
+      } else {
+        await postSim("/api/sim/reset", { run_owner: activeRunOwner });
       }
-    }, 1000);
+    } catch (_) {
+      stopSimLoop();
+      return;
+    }
+    if (!simRunning || myGen !== simRunGen) return;
+    scheduleNextSimTick(myGen);
   }
 
   async function sendSerialCommand(text) {
@@ -2333,9 +2763,7 @@
   });
   document.getElementById("btn-preset").addEventListener("click", async () => {
     pushUndo();
-    if (activeMode !== "main") {
-      await selectSimMode("main");
-    }
+    stopSimLoop();
     const res = await fetch("/api/preset/full");
     const data = await res.json();
     cancelWiring();
@@ -2344,8 +2772,12 @@
     view = { x: 14, y: 10, scale: 0.66 };
     updateViewportTransform();
     renderAll();
-    setStatus("Preset rangkaian lengkap E-Nose 4 Kanal dimuat (0 tabrakan kabel-komponen)");
-    syncDiagramToSim();
+    if (activeMode !== "main") {
+      await selectSimMode("main", { preserveCurrentDiagram: true });
+    } else {
+      await rebootSim();
+    }
+    setStatus("Preset rangkaian lengkap E-Nose 4 Kanal dimuat & siap dijalankan");
   });
   document.getElementById("btn-power-mode").addEventListener("click", (e) => {
     const order = ["full", "dim", "hide"];
@@ -2412,25 +2844,31 @@
     }
   }
 
-  async function selectSimMode(mode) {
+  async function selectSimMode(mode, opts = {}) {
     closeTestingMenu();
     stopSimLoop();
+    const payload = { mode, cursor: serialCursor };
+    if (opts.preserveCurrentDiagram || mode === activeMode) {
+      payload.diagram = currentDiagram();
+    }
     const res = await fetch("/api/sim/mode", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mode, diagram: currentDiagram(), cursor: serialCursor }),
+      body: JSON.stringify(payload),
     });
     const data = await res.json();
     activeMode = data.mode || mode;
     updateTestingTabUI();
 
-    if (data.diagram) {
+    if (data.diagram && !opts.preserveCurrentDiagram) {
       pushUndo();
       cancelWiring();
       clearSelection();
       parts = data.diagram.parts || [];
       connections = data.diagram.connections || [];
-      if (activeMode === "testing/mq135") {
+      if (activeMode === "main") {
+        view = { x: 14, y: 10, scale: 0.66 };
+      } else if (activeMode === "testing/mq135" || activeMode === "testing/heater_plate" || activeMode === "testing/heater_cell") {
         const availW = Math.max(500, window.innerWidth - 315);
         const fitScale = Math.min(0.92, Math.max(0.62, availW / 890));
         view = { x: 310 - 300 * fitScale, y: 18, scale: fitScale };
@@ -2442,14 +2880,18 @@
     }
     serialDrawer.classList.remove("hidden");
     updateStatusBarPosition();
-    if (activeMode !== "main" && activeMode !== "testing/blink") {
+    if (activeMode === "testing/mq135" || activeMode === "testing/heater_plate" || activeMode === "testing/heater_cell") {
       envPanel.classList.remove("collapsed");
       updateEnvChevron();
+    } else {
+      envPanel.classList.add("collapsed");
+      updateEnvChevron();
     }
+    if (typeof updateComponentInspector === "function") updateComponentInspector();
     applySimResponse(data);
     setStatus(
       activeMode === "main"
-        ? "Kembali ke Firmware Utama (E-Nose 4 Kanal)"
+        ? "Firmware Utama (E-Nose 4 Kanal) dimuat & siap dijalankan"
         : `Mode ${data.mode_name || activeMode} dimuat - klik 'Jalankan' untuk mulai uji!`
     );
   }
@@ -2518,7 +2960,7 @@
   ];
   const ENV_TH_SPECS = [
     { key: "t_ambient_c", label: "Suhu Ruang", unit: "°C", min: 10, max: 45, step: 0.5 },
-    { key: "t_milk_c",    label: "Suhu Susu",  unit: "°C", min: 10, max: 45, step: 0.5 },
+    { key: "t_milk_c",    label: "Suhu Susu",  unit: "°C", min: 10, max: 60, step: 0.1 },
     { key: "rh_pct",      label: "Kelembapan", unit: "%",  min: 20, max: 95, step: 1   },
   ];
   const ENV_PRESETS = {
@@ -2620,9 +3062,16 @@
     if (!snap || !snap.plant) return;
     const p = snap.plant;
     const g = p.gas_chamber_ppm || {};
+    const hp = snap.physical?.heater_plate;
+    const hc = snap.physical?.heater_cell;
+    const hpLine = (activeMode === "testing/heater_cell" && hc)
+      ? `\nSel=${Number(p.t_cell_c || 0).toFixed(1)}°C | RH_sel=${Number(p.rh_cell_pct || 0).toFixed(1)}% | T_dew=${Number(hc.t_dew_c || 0).toFixed(1)}°C (+${Number(hc.dew_margin_c || 0).toFixed(1)}°C)`
+      : (hp
+        ? `\nPelat=${Number(p.t_plate_c || 0).toFixed(1)}°C | P=${Number(hp.p_elec_w || 0).toFixed(1)}W | Q->susu=${Number(hp.q_plate_to_milk_w || 0).toFixed(1)}W`
+        : "");
     envLive.textContent =
       `Sel aktual: NH3=${Number(g.nh3 || 0).toFixed(1)} | EtOH=${Number(g.ethanol || 0).toFixed(1)} | H2S=${Number(g.h2s || 0).toFixed(2)} ppm\n` +
-      `T_sel=${Number(p.t_cell_c || 0).toFixed(1)}°C | T_susu=${Number(p.t_milk_c || 0).toFixed(1)}°C | RH=${Number(p.rh_cell_pct || 0).toFixed(0)}%`;
+      `T_sel=${Number(p.t_cell_c || 0).toFixed(1)}°C | T_susu=${Number(p.t_milk_c || 0).toFixed(1)}°C | RH=${Number(p.rh_cell_pct || 0).toFixed(0)}%${hpLine}`;
   }
 
   function syncEnvFromSnapshot(snap) {
@@ -2750,11 +3199,454 @@
     updateEnvChevron();
   }
 
+  /* ==================== Inspector Konfigurasi Komponen (Klik Kiri PSU / Relai F5 / Heater Plate) ==================== */
+
+  const HEATER_PLATE_DEFAULTS = {
+    resistance_ohm: 3.6,
+    surface_area_cm2: 36.0,
+    plate_thickness_mm: 3.0,
+    contact_u_w_m2k: 450.0,
+    efficiency: 0.85,
+    milk_volume_ml: 50.0,
+  };
+  const HEATER_PLATE_FIELDS = [
+    { key: "resistance_ohm",     label: "Resistansi Elemen",       unit: "Ω",     min: 0.5,  max: 50.0,   step: 0.2, scale: 1 },
+    { key: "surface_area_cm2",   label: "Luas Permukaan Pelat",    unit: "cm²",   min: 4.0,  max: 120.0,  step: 1.0, scale: 1 },
+    { key: "plate_thickness_mm", label: "Ketebalan Pelat Al",      unit: "mm",    min: 1.0,  max: 12.0,   step: 0.5, scale: 1 },
+    { key: "contact_u_w_m2k",    label: "Koef. Kontak Pelat-Susu", unit: "W/m²K", min: 50.0, max: 1000.0, step: 10,  scale: 1 },
+    { key: "efficiency",         label: "Efisiensi Termal",        unit: "%",     min: 40,   max: 98,     step: 1,   scale: 100 },
+    { key: "milk_volume_ml",     label: "Volume Susu Cawan",       unit: "mL",    min: 10,   max: 150,    step: 5,   scale: 1 },
+  ];
+
+  const HEATER_CELL_DEFAULTS = {
+    resistance_ohm: 10.0,
+    surface_area_cm2: 20.0,
+    chamber_volume_ml: 150.0,
+    chamber_wall_mass_g: 45.0,
+    outer_area_cm2: 180.0,
+    insulation_u_w_m2k: 12.0,
+    efficiency: 0.88,
+  };
+  const HEATER_CELL_FIELDS = [
+    { key: "resistance_ohm",      label: "Resistansi Elemen",    unit: "Ω",     min: 1.0,  max: 100.0, step: 0.5, scale: 1 },
+    { key: "surface_area_cm2",    label: "Luas Elemen Pemanas",  unit: "cm²",   min: 4.0,  max: 100.0, step: 1.0, scale: 1 },
+    { key: "chamber_volume_ml",   label: "Volume Ruang Sel",     unit: "mL",    min: 30.0, max: 600.0, step: 10,  scale: 1 },
+    { key: "chamber_wall_mass_g", label: "Massa Dinding Al",     unit: "g",     min: 15.0, max: 300.0, step: 5.0, scale: 1 },
+    { key: "outer_area_cm2",      label: "Luas Dinding Luar",    unit: "cm²",   min: 50.0, max: 500.0, step: 10,  scale: 1 },
+    { key: "insulation_u_w_m2k",  label: "Insulasi Dinding (U)", unit: "W/m²K", min: 2.0,  max: 45.0,  step: 0.5, scale: 1 },
+    { key: "efficiency",          label: "Efisiensi Termal",     unit: "%",     min: 40,   max: 98,    step: 1,   scale: 100 },
+  ];
+
+  const DC_PSU_DEFAULTS = {
+    enabled: true,
+    v_set_v: 12.0,
+    i_max_a: 5.0,
+    r_internal_ohm: 0.08,
+    ocp_mode: "cc",
+  };
+  const DC_PSU_FIELDS = [
+    { key: "v_set_v",        label: "Tegangan Output",     unit: "V", min: 1.0,  max: 24.0, step: 0.5,  scale: 1 },
+    { key: "i_max_a",        label: "Batas Arus Maks",     unit: "A", min: 0.2,  max: 20.0, step: 0.1,  scale: 1 },
+    { key: "r_internal_ohm", label: "Resistansi Internal", unit: "Ω", min: 0.01, max: 2.0,  step: 0.01, scale: 1 },
+  ];
+
+  const PSU_RAIL_DEFAULTS = {
+    enabled: true,
+    v12_set_v: 12.0,
+    i12_max_a: 5.0,
+    r12_internal_ohm: 0.08,
+    ocp_mode_12v: "cc",
+    v5_set_v: 5.0,
+    i5_max_a: 3.0,
+    r5_internal_ohm: 0.06,
+    v33_set_v: 3.3,
+    i33_max_a: 1.5,
+    r33_internal_ohm: 0.05,
+  };
+  const PSU_RAIL_FIELDS = [
+    { key: "v12_set_v",        label: "Rel 12V - Tegangan",    unit: "V", min: 5.0,  max: 24.0, step: 0.5,  scale: 1 },
+    { key: "i12_max_a",        label: "Rel 12V - Batas Arus",  unit: "A", min: 0.5,  max: 20.0, step: 0.2,  scale: 1 },
+    { key: "r12_internal_ohm", label: "Rel 12V - R Internal",  unit: "Ω", min: 0.01, max: 2.0,  step: 0.01, scale: 1 },
+    { key: "v5_set_v",         label: "Rel 5V - Tegangan",     unit: "V", min: 4.0,  max: 5.5,  step: 0.1,  scale: 1 },
+    { key: "i5_max_a",         label: "Rel 5V - Batas Arus",   unit: "A", min: 0.5,  max: 10.0, step: 0.1,  scale: 1 },
+    { key: "r5_internal_ohm",  label: "Rel 5V - R Internal",   unit: "Ω", min: 0.01, max: 1.0,  step: 0.01, scale: 1 },
+    { key: "v33_set_v",        label: "Rel 3,3V - Tegangan",   unit: "V", min: 2.5,  max: 3.6,  step: 0.05, scale: 1 },
+    { key: "i33_max_a",        label: "Rel 3,3V - Batas Arus", unit: "A", min: 0.3,  max: 5.0,  step: 0.1,  scale: 1 },
+    { key: "r33_internal_ohm", label: "Rel 3,3V - R Internal", unit: "Ω", min: 0.01, max: 1.0,  step: 0.01, scale: 1 },
+  ];
+
+  const RELAY_F5_DEFAULTS = {
+    trip_temp_c: 46.0,
+    hysteresis_c: 3.0,
+    contact_r_ohm: 0.06,
+    max_contact_current_a: 10.0,
+    latching: false,
+  };
+  const RELAY_F5_FIELDS = [
+    { key: "trip_temp_c",           label: "Ambang Suhu Trip",  unit: "°C", min: 30.0,  max: 85.0, step: 0.5,   scale: 1 },
+    { key: "hysteresis_c",          label: "Histeresis Reset",  unit: "°C", min: 0.5,   max: 15.0, step: 0.5,   scale: 1 },
+    { key: "contact_r_ohm",         label: "Resistansi Kontak", unit: "Ω",  min: 0.005, max: 1.0,  step: 0.005, scale: 1 },
+    { key: "max_contact_current_a", label: "Batas Arus Kontak", unit: "A",  min: 0.5,   max: 25.0, step: 0.5,   scale: 1 },
+  ];
+
+  const POWER_RELAY_DEFAULTS = {
+    coil_voltage_v: 5.0,
+    coil_resistance_ohm: 70.0,
+    contact_r_ohm: 0.05,
+    max_contact_current_a: 10.0,
+    active_low: false,
+  };
+  const POWER_RELAY_FIELDS = [
+    { key: "coil_voltage_v",        label: "Tegangan Koil",     unit: "V", min: 3.3,   max: 24.0,   step: 0.1,   scale: 1 },
+    { key: "coil_resistance_ohm",   label: "Resistansi Koil",   unit: "Ω", min: 20.0,  max: 1000.0, step: 5.0,   scale: 1 },
+    { key: "contact_r_ohm",         label: "Resistansi Kontak", unit: "Ω", min: 0.005, max: 1.0,    step: 0.005, scale: 1 },
+    { key: "max_contact_current_a", label: "Batas Arus Kontak", unit: "A", min: 1.0,   max: 30.0,   step: 0.5,   scale: 1 },
+  ];
+
+  const compInspector = document.getElementById("comp-inspector");
+  const inspTitle = document.getElementById("insp-title");
+  const inspBadge = document.getElementById("insp-badge");
+  const inspLive = document.getElementById("insp-live");
+  const inspControls = document.getElementById("insp-controls");
+  let inspectedPartId = null;
+  let inspSyncTimer = null;
+
+  function isInspectablePart(p) {
+    if (!p) return false;
+    if (p.type === "dc-psu" || p.type === "psu-rail" || p.type === "thermal-trip" || p.type === "power-relay") return true;
+    if (p.type === "heater-mosfet") return true;
+    return false;
+  }
+
+  function getInspectedPart() {
+    if (!inspectedPartId) return null;
+    const p = parts.find(x => x.id === inspectedPartId);
+    return isInspectablePart(p) ? p : null;
+  }
+
+  function scheduleInspectorSync() {
+    if (inspSyncTimer) clearTimeout(inspSyncTimer);
+    inspSyncTimer = setTimeout(() => {
+      syncDiagramToSim();
+    }, 60);
+  }
+
+  function refreshInspectorLive(snap) {
+    const part = getInspectedPart();
+    if (!part || !compInspector.classList.contains("open")) return;
+    const t = part.type;
+
+    if (t === "dc-psu") {
+      const a = { ...DC_PSU_DEFAULTS, ...(part.attrs || {}) };
+      const psu = snap?.physical?.psu;
+      inspBadge.textContent = `${Number(a.v_set_v).toFixed(1)}V · ${Number(a.i_max_a).toFixed(1)}A · ${Number(a.r_internal_ohm).toFixed(2)}Ω`;
+      if (psu) {
+        const droop = Math.max(0, Number(a.v_set_v) - Number(psu.v12_v));
+        const stTag = !a.enabled ? `<span class="lim">OFF</span>`
+          : (psu.ocp_12v ? `<span class="lim">OCP TRIP (0V)</span>`
+          : (psu.limited_12v ? `<span class="lim">CC LIMIT ${Number(a.i_max_a).toFixed(1)}A</span>`
+          : `<span class="ok">NORMAL</span>`));
+        inspLive.innerHTML =
+          `Status  : ${stTag} | Mode=${String(a.ocp_mode || "cc").toUpperCase()}\n` +
+          `Output  : <span class="ok">${Number(psu.v12_v).toFixed(2)} V</span> (set ${Number(a.v_set_v).toFixed(1)}V, droop -${droop.toFixed(2)}V)\n` +
+          `Arus    : <span class="hot">${Number(psu.i12_a).toFixed(2)} A</span> / maks ${Number(a.i_max_a).toFixed(1)} A | Ri=${Number(a.r_internal_ohm).toFixed(2)} Ω\n` +
+          `Daya    : <span class="hot">${Number(psu.p12_w).toFixed(1)} W</span> (input ${Number(psu.p_total_in_w).toFixed(1)} W)`;
+      } else {
+        inspLive.innerHTML = `Setelan: <span class="ok">${Number(a.v_set_v).toFixed(1)}V</span> | Imax=${Number(a.i_max_a).toFixed(1)}A | Ri=${Number(a.r_internal_ohm).toFixed(2)}Ω`;
+      }
+      return;
+    }
+
+    if (t === "psu-rail") {
+      const a = { ...PSU_RAIL_DEFAULTS, ...(part.attrs || {}) };
+      const psu = snap?.physical?.psu;
+      inspBadge.textContent = `12V:${Number(a.v12_set_v).toFixed(1)}V · ${Number(a.i12_max_a).toFixed(1)}A`;
+      if (psu) {
+        const lim12 = psu.ocp_12v ? ` <span class="lim">[OCP!]</span>` : (psu.limited_12v ? ` <span class="lim">[LIMIT]</span>` : "");
+        inspLive.innerHTML =
+          `Rel 12V : <span class="ok">${Number(psu.v12_v).toFixed(2)}V</span> @ <span class="hot">${Number(psu.i12_a).toFixed(2)}A</span> (${Number(psu.p12_w).toFixed(1)}W)${lim12}\n` +
+          `Rel  5V : <span class="ok">${Number(psu.v5_v).toFixed(2)}V</span> @ ${Number(psu.i5_a).toFixed(2)}A | Vref=${Number(psu.vref_v).toFixed(3)}V\n` +
+          `Rel 3,3V: <span class="ok">${Number(psu.v33_v).toFixed(2)}V</span> @ ${Number(psu.i33_a).toFixed(2)}A | Total=${Number(psu.p_total_in_w).toFixed(1)}W`;
+      } else {
+        inspLive.innerHTML = `Multi-rel 12V / 5V / 3,3V siap.`;
+      }
+      return;
+    }
+
+    if (t === "power-relay") {
+      const a = { ...POWER_RELAY_DEFAULTS, ...(part.attrs || {}) };
+      const rel = snap?.physical?.relays?.[part.id];
+      inspBadge.textContent = `${Number(a.coil_voltage_v).toFixed(1)}V · ${(Number(a.contact_r_ohm) * 1000).toFixed(0)}mΩ · ${Number(a.max_contact_current_a).toFixed(0)}A`;
+      if (rel) {
+        const stTag = rel.energized
+          ? `<span class="ok">ON (COM→NO TUTUP)</span>`
+          : `<span class="hot">OFF (COM→NC TUTUP)</span>`;
+        const ocTag = rel.overcurrent ? ` <span class="lim">[OVERCURRENT!]</span>` : "";
+        inspLive.innerHTML =
+          `Kontak  : ${stTag} | Switch=${rel.switch_count}x\n` +
+          `Koil    : ${Number(rel.coil_v).toFixed(2)} V @ ${Number(rel.coil_current_ma).toFixed(1)} mA (R=${Number(a.coil_resistance_ohm).toFixed(0)} Ω)\n` +
+          `Beban   : ${Number(rel.load_current_a).toFixed(2)} A | V_drop=${Number(rel.contact_v_drop_v).toFixed(3)} V | P_loss=${Number(rel.contact_p_loss_w).toFixed(3)} W${ocTag}\n` +
+          `Logika  : ${a.active_low ? "Active-LOW (IN=0 -> ON)" : "Active-HIGH (IN=1 -> ON)"}`;
+      } else {
+        inspLive.innerHTML = `Relai SPDT ${Number(a.coil_voltage_v).toFixed(1)}V · kontak ${(Number(a.contact_r_ohm) * 1000).toFixed(0)}mΩ.`;
+      }
+      return;
+    }
+
+    if (t === "thermal-trip") {
+      const a = { ...RELAY_F5_DEFAULTS, ...(part.attrs || {}) };
+      const f5 = snap?.physical?.relay_f5;
+      inspBadge.textContent = `Trip ${Number(a.trip_temp_c).toFixed(1)}°C · Hyst ${Number(a.hysteresis_c).toFixed(1)}°C`;
+      if (f5) {
+        const stTag = f5.tripped
+          ? `<span class="lim">TRIP (${f5.trip_reason})</span>`
+          : `<span class="ok">AMAN (KONTAK TUTUP)</span>`;
+        inspLive.innerHTML =
+          `Status  : ${stTag} | Count=${f5.trip_count}\n` +
+          `Daya 12V: ${Number(f5.v_in_v).toFixed(2)}V → <span class="ok">${Number(f5.v_out_v).toFixed(2)}V</span> (drop ${Number(f5.contact_v_drop_v).toFixed(3)}V)\n` +
+          `Suhu    : Pelat=<span class="hot">${Number(f5.t_plate_c).toFixed(1)}°C</span> | Reset ≤ ${Number(f5.reset_threshold_c).toFixed(1)}°C\n` +
+          `Kontak  : Rc=${Number(a.contact_r_ohm).toFixed(3)}Ω | Rugi=${Number(f5.contact_p_loss_w).toFixed(3)}W | Pin TRIP=${f5.trip_gpio_level}`;
+      } else {
+        inspLive.innerHTML = `Ambang trip: ${Number(a.trip_temp_c).toFixed(1)}°C (reset ≤ ${(Number(a.trip_temp_c) - Number(a.hysteresis_c)).toFixed(1)}°C)`;
+      }
+      return;
+    }
+
+    // heater-mosfet (role: plate atau cell)
+    const hrole = String(part.attrs?.role || "plate").toLowerCase();
+    const psu = snap?.physical?.psu;
+    if (hrole === "cell") {
+      const attrs = { ...HEATER_CELL_DEFAULTS, ...(part.attrs || {}) };
+      const rOhm = Number(attrs.resistance_ohm);
+      const vol = Number(attrs.chamber_volume_ml);
+      const hc = snap?.physical?.heater_cell;
+      const vFromPsu = hc ? Number(hc.config?.supply_voltage_v ?? psu?.v12_v ?? 12.0) : Number(psu?.v12_v ?? 12.0);
+      inspBadge.textContent = `${rOhm.toFixed(1)}Ω · ${vol.toFixed(0)}mL · PSU ${vFromPsu.toFixed(1)}V`;
+      if (hc) {
+        const limTag = hc.current_limited ? ` <span class="lim">[PSU LIMIT]</span>` : "";
+        const tripTag = hc.trip_active ? ` <span class="lim">[F5/OCP PUTUS]</span>` : "";
+        const dewTag = hc.condensation_risk
+          ? `<span class="lim">RISIKO EMBUN!</span>`
+          : `<span class="ok">AMAN (+${Number(hc.dew_margin_c).toFixed(1)}°C)</span>`;
+        inspLive.innerHTML =
+          `Sumber  : PSU→F5 <span class="ok">${vFromPsu.toFixed(2)} V</span> | I=<span class="ok">${Number(hc.i_avg_a).toFixed(2)} A</span>${limTag}\n` +
+          `Daya    : <span class="hot">${Number(hc.p_elec_w).toFixed(1)} W</span> (${Number(hc.power_density_w_cm2).toFixed(2)} W/cm²) | Q_in=${Number(hc.q_in_w).toFixed(1)}W\n` +
+          `Ruang   : T_sel=<span class="hot">${Number(hc.t_cell_c).toFixed(1)}°C</span> | PWM=${Number(hc.duty_pct).toFixed(0)}%${tripTag}\n` +
+          `RH Sel  : <span class="ok">${Number(hc.rh_cell_pct).toFixed(1)}%</span> (T_dew=${Number(hc.t_dew_c).toFixed(1)}°C) · ${dewTag}\n` +
+          `Termal  : C_sel=${Number(hc.c_cell_j_k).toFixed(1)} J/K | Rugi=${Number(hc.q_loss_amb_w).toFixed(1)} W`;
+      } else {
+        inspLive.innerHTML = `Elemen sel ${rOhm.toFixed(1)}Ω · ${vol.toFixed(0)}mL (catu otomatis dari PSU → Relai → F5).`;
+      }
+      return;
+    }
+
+    const attrs = { ...HEATER_PLATE_DEFAULTS, ...(part.attrs || {}) };
+    const rOhm = Number(attrs.resistance_ohm);
+    const area = Number(attrs.surface_area_cm2);
+    const hp = snap?.physical?.heater_plate;
+    const vFromPsu = hp ? Number(hp.config?.supply_voltage_v ?? psu?.v12_v ?? 12.0) : Number(psu?.v12_v ?? 12.0);
+    inspBadge.textContent = `${rOhm.toFixed(1)}Ω · ${area.toFixed(0)}cm² · PSU ${vFromPsu.toFixed(1)}V`;
+
+    if (hp) {
+      const limTag = hp.current_limited ? ` <span class="lim">[PSU LIMIT]</span>` : "";
+      const tripTag = hp.trip_active ? ` <span class="lim">[F5/OCP PUTUS]</span>` : "";
+      inspLive.innerHTML =
+        `Sumber  : PSU→F5 <span class="ok">${vFromPsu.toFixed(2)} V</span> | I=<span class="ok">${Number(hp.i_avg_a).toFixed(2)} A</span>${limTag}\n` +
+        `Daya    : <span class="hot">${Number(hp.p_elec_w).toFixed(1)} W</span> (${Number(hp.power_density_w_cm2).toFixed(2)} W/cm²) | Q_in=${Number(hp.q_in_w).toFixed(1)}W\n` +
+        `Kalor   : Pelat→Susu=<span class="hot">${Number(hp.q_plate_to_milk_w).toFixed(1)} W</span> | Rugi=${Number(hp.q_loss_amb_w).toFixed(1)} W\n` +
+        `Suhu    : Pelat=<span class="hot">${Number(hp.t_plate_c).toFixed(1)}°C</span> | Susu=<span class="ok">${Number(hp.t_milk_c).toFixed(1)}°C</span> | PWM=${Number(hp.duty_pct).toFixed(0)}%${tripTag}\n` +
+        `Termal  : C_pelat=${Number(hp.c_plate_j_k).toFixed(1)} | C_susu=${Number(hp.c_milk_j_k).toFixed(1)} J/K | G=${Number(hp.g_plate_milk_w_k).toFixed(2)} W/K`;
+    } else {
+      inspLive.innerHTML = `Elemen ${rOhm.toFixed(1)}Ω · ${area.toFixed(0)}cm² (catu otomatis dari PSU → F5).`;
+    }
+  }
+
+  function buildInspectorSliders(part, defaults, fields) {
+    part.attrs = { ...defaults, ...(part.attrs || {}) };
+    for (const f of fields) {
+      const curRaw = Number(part.attrs[f.key] ?? defaults[f.key]);
+      const dec = f.step < 0.05 ? 3 : (f.step < 0.2 ? 2 : (f.step < 1 ? 1 : 0));
+      const curDisp = Number((curRaw * f.scale).toFixed(dec));
+
+      const row = document.createElement("div");
+      row.className = "env-row";
+      row.style.marginBottom = "5px";
+      row.innerHTML =
+        `<div class="env-row-top">` +
+          `<span class="env-lbl">${f.label} (${f.unit})</span>` +
+          `<input type="number" class="env-num" min="${f.min}" max="${f.max}" step="${f.step}" value="${curDisp}" />` +
+        `</div>` +
+        `<input type="range" class="env-slider" min="${f.min}" max="${f.max}" step="${f.step}" value="${Math.min(f.max, Math.max(f.min, curDisp))}" />`;
+
+      const num = row.querySelector(".env-num");
+      const slider = row.querySelector(".env-slider");
+      const applyVal = (vStr) => {
+        const clamped = Math.max(f.min, Math.min(f.max, Number(vStr) || f.min));
+        part.attrs[f.key] = clamped / f.scale;
+        slider.value = String(clamped);
+        if (document.activeElement !== num) num.value = String(clamped);
+        refreshInspectorLive(lastSnapshot);
+        renderAllParts();
+        scheduleInspectorSync();
+      };
+      slider.addEventListener("input", () => applyVal(slider.value));
+      num.addEventListener("change", () => applyVal(num.value));
+      inspControls.appendChild(row);
+    }
+  }
+
+  function renderInspectorControls(part) {
+    const t = part.type;
+    inspControls.innerHTML = "";
+
+    if (t === "dc-psu" || t === "psu-rail") {
+      inspTitle.textContent = (t === "dc-psu") ? `Sumber Daya DC: ${part.id}` : `Catu Daya Multi-Rel: ${part.id}`;
+      const defs = (t === "dc-psu") ? DC_PSU_DEFAULTS : PSU_RAIL_DEFAULTS;
+      const fields = (t === "dc-psu") ? DC_PSU_FIELDS : PSU_RAIL_FIELDS;
+      const modeKey = (t === "dc-psu") ? "ocp_mode" : "ocp_mode_12v";
+      buildInspectorSliders(part, defs, fields);
+
+      const ctrlRow = document.createElement("div");
+      ctrlRow.className = "env-switches";
+      ctrlRow.style.marginTop = "6px";
+      const enBtn = document.createElement("button");
+      const isEn = part.attrs.enabled !== false;
+      enBtn.className = "env-sw " + (isEn ? "ok" : "warn");
+      enBtn.textContent = isEn ? "Output: ON" : "Output: OFF";
+      enBtn.addEventListener("click", () => {
+        part.attrs.enabled = !(part.attrs.enabled !== false);
+        renderInspectorControls(part);
+        renderAllParts();
+        syncDiagramToSim();
+      });
+
+      const ocpBtn = document.createElement("button");
+      const isCut = String(part.attrs[modeKey] || "cc") === "cutoff";
+      ocpBtn.className = "env-sw " + (isCut ? "warn" : "ok");
+      ocpBtn.textContent = isCut ? "Proteksi: OCP" : "Proteksi: CC";
+      ocpBtn.addEventListener("click", () => {
+        part.attrs[modeKey] = (String(part.attrs[modeKey] || "cc") === "cutoff") ? "cc" : "cutoff";
+        renderInspectorControls(part);
+        syncDiagramToSim();
+      });
+
+      const rstBtn = document.createElement("button");
+      rstBtn.className = "env-sw";
+      rstBtn.textContent = "Reset OCP";
+      rstBtn.addEventListener("click", () => {
+        part.attrs.reset_ocp = true;
+        syncDiagramToSim();
+      });
+      ctrlRow.append(enBtn, ocpBtn, rstBtn);
+      inspControls.appendChild(ctrlRow);
+    } else if (t === "power-relay") {
+      inspTitle.textContent = `Relai Daya SPDT: ${part.id}`;
+      buildInspectorSliders(part, POWER_RELAY_DEFAULTS, POWER_RELAY_FIELDS);
+
+      const ctrlRow = document.createElement("div");
+      ctrlRow.className = "env-switches";
+      ctrlRow.style.marginTop = "6px";
+      const trigBtn = document.createElement("button");
+      const isActLow = Boolean(part.attrs.active_low);
+      trigBtn.className = "env-sw " + (isActLow ? "warn" : "ok");
+      trigBtn.textContent = isActLow ? "Trigger: Active-LOW" : "Trigger: Active-HIGH";
+      trigBtn.addEventListener("click", () => {
+        part.attrs.active_low = !Boolean(part.attrs.active_low);
+        renderInspectorControls(part);
+        renderAllParts();
+        syncDiagramToSim();
+      });
+      ctrlRow.append(trigBtn);
+      inspControls.appendChild(ctrlRow);
+    } else if (t === "thermal-trip") {
+      inspTitle.textContent = `Relai Pengaman F5: ${part.id}`;
+      buildInspectorSliders(part, RELAY_F5_DEFAULTS, RELAY_F5_FIELDS);
+
+      const ctrlRow = document.createElement("div");
+      ctrlRow.className = "env-switches";
+      ctrlRow.style.marginTop = "6px";
+      const latchBtn = document.createElement("button");
+      const isLatch = Boolean(part.attrs.latching);
+      latchBtn.className = "env-sw " + (isLatch ? "warn" : "ok");
+      latchBtn.textContent = isLatch ? "Mode: Latching" : "Mode: Auto-Reset";
+      latchBtn.addEventListener("click", () => {
+        part.attrs.latching = !Boolean(part.attrs.latching);
+        renderInspectorControls(part);
+        syncDiagramToSim();
+      });
+
+      const rstBtn = document.createElement("button");
+      rstBtn.className = "env-sw";
+      rstBtn.textContent = "Reset F5";
+      rstBtn.addEventListener("click", () => {
+        part.attrs.manual_reset_f5 = true;
+        syncDiagramToSim();
+      });
+      ctrlRow.append(latchBtn, rstBtn);
+      inspControls.appendChild(ctrlRow);
+    } else {
+      const hrole = String(part.attrs?.role || "plate").toLowerCase();
+      if (hrole === "cell") {
+        inspTitle.textContent = `Heater Cell: ${part.id}`;
+        buildInspectorSliders(part, HEATER_CELL_DEFAULTS, HEATER_CELL_FIELDS);
+      } else {
+        inspTitle.textContent = `Heater Plate: ${part.id}`;
+        buildInspectorSliders(part, HEATER_PLATE_DEFAULTS, HEATER_PLATE_FIELDS);
+      }
+      const hint = document.createElement("div");
+      hint.style.cssText = "font-size:10.5px;color:#64748b;margin-top:4px;line-height:1.4;";
+      hint.textContent = "Tegangan, batas arus, & R internal diatur langsung lewat klik kiri komponen PSU.";
+      inspControls.appendChild(hint);
+    }
+    refreshInspectorLive(lastSnapshot);
+  }
+
+  function updateComponentInspector() {
+    if (selectedPartIds.size === 1) {
+      const pid = Array.from(selectedPartIds)[0];
+      const part = parts.find(p => p.id === pid);
+      if (isInspectablePart(part)) {
+        const changed = (inspectedPartId !== pid) || !compInspector.classList.contains("open");
+        inspectedPartId = pid;
+        compInspector.classList.add("open");
+        if (changed) renderInspectorControls(part);
+        else refreshInspectorLive(lastSnapshot);
+        return;
+      }
+    }
+    inspectedPartId = null;
+    compInspector.classList.remove("open");
+  }
+
+  function initComponentInspector() {
+    compInspector.addEventListener("mousedown", (e) => e.stopPropagation());
+    compInspector.addEventListener("wheel", (e) => e.stopPropagation());
+    document.getElementById("insp-close").addEventListener("click", () => {
+      inspectedPartId = null;
+      compInspector.classList.remove("open");
+    });
+    document.getElementById("insp-reset").addEventListener("click", () => {
+      const part = getInspectedPart();
+      if (!part) return;
+      const defs = (part.type === "dc-psu") ? DC_PSU_DEFAULTS
+        : (part.type === "psu-rail") ? PSU_RAIL_DEFAULTS
+        : (part.type === "power-relay") ? POWER_RELAY_DEFAULTS
+        : (part.type === "thermal-trip") ? RELAY_F5_DEFAULTS
+        : (String(part.attrs?.role || "plate").toLowerCase() === "cell" ? HEATER_CELL_DEFAULTS : HEATER_PLATE_DEFAULTS);
+      Object.assign(part.attrs, defs);
+      renderInspectorControls(part);
+      renderAllParts();
+      syncDiagramToSim();
+      setStatus(`Konfigurasi ${part.id} dikembalikan ke default`);
+    });
+  }
+
   /* ==================== Inisialisasi ==================== */
 
   async function boot() {
     initColorSwatches();
     initEnvPanel();
+    initComponentInspector();
     const res = await fetch("/api/catalog");
     const data = await res.json();
     catalog = data.catalog;
@@ -2793,14 +3685,38 @@
       }
     }
 
-    loadStarterUnwired();
     updateStatusBarPosition();
-    // Muat pesan pembuka Serial Monitor dari server
+    // Muat status & diagram aktif dari server agar reload tetap sinkron dengan mode Testing/Utama
+    let restoredFromServer = false;
     try {
       const lres = await fetch("/api/sim/logs");
       const ldata = await lres.json();
+      if (ldata.mode) {
+        activeMode = ldata.mode;
+        updateTestingTabUI();
+      }
+      if (ldata.diagram && Array.isArray(ldata.diagram.parts) && ldata.diagram.parts.length > 0) {
+        parts = ldata.diagram.parts;
+        connections = ldata.diagram.connections || [];
+        if (activeMode === "testing/mq135") {
+          const availW = Math.max(500, window.innerWidth - 315);
+          const fitScale = Math.min(0.92, Math.max(0.62, availW / 890));
+          view = { x: 310 - 300 * fitScale, y: 18, scale: fitScale };
+          envPanel.classList.remove("collapsed");
+          updateEnvChevron();
+        } else {
+          view = { x: 40, y: 20, scale: 1.0 };
+        }
+        updateViewportTransform();
+        renderAll();
+        restoredFromServer = true;
+      }
       applySimResponse(ldata);
     } catch (_) {}
+
+    if (!restoredFromServer) {
+      loadStarterUnwired();
+    }
   }
 
   boot();

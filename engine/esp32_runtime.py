@@ -38,6 +38,14 @@ CB_ONEWIRE_READ_SP = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_int, ctypes.c_int, 
 CB_MILLIS = ctypes.CFUNCTYPE(ctypes.c_uint64)
 CB_LOG_MSG = ctypes.CFUNCTYPE(None, ctypes.c_char_p, ctypes.c_char_p)
 CB_HTTP_POST = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_void_p, ctypes.c_int)
+CB_SPI_INIT = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint32)
+CB_SPI_TRANSFER = ctypes.CFUNCTYPE(
+    ctypes.c_int,
+    ctypes.c_int,
+    ctypes.POINTER(ctypes.c_uint8),
+    ctypes.POINTER(ctypes.c_uint8),
+    ctypes.c_int,
+)
 
 
 class HalSimCallbacks(ctypes.Structure):
@@ -54,6 +62,8 @@ class HalSimCallbacks(ctypes.Structure):
         ("millis", CB_MILLIS),
         ("log_msg", CB_LOG_MSG),
         ("http_post", CB_HTTP_POST),
+        ("spi_init", CB_SPI_INIT),
+        ("spi_transfer", CB_SPI_TRANSFER),
     ]
 
 
@@ -161,6 +171,23 @@ class Esp32Simulator:
                 ctypes.memmove(resp_buf, enc, len(enc))
             return code
 
+        def _spi_init(host: int, sck: int, miso: int, mosi: int, cs: int, clk_hz: int) -> int:
+            return self.netlist.hal_spi_init(host, sck, miso, mosi, cs, clk_hz)
+
+        def _spi_transfer(host: int, tx_ptr, rx_ptr, length: int) -> int:
+            if length <= 0:
+                return 0
+            if tx_ptr:
+                tx_bytes = ctypes.string_at(tx_ptr, length)
+            else:
+                tx_bytes = bytes(length)
+            want_rx = bool(rx_ptr)
+            rc, rx_data = self.netlist.hal_spi_transfer(host, tx_bytes, want_rx=want_rx)
+            if rc == 0 and rx_ptr and rx_data:
+                n = min(length, len(rx_data))
+                ctypes.memmove(rx_ptr, rx_data, n)
+            return rc
+
         return HalSimCallbacks(
             CB_GPIO_CONFIG(_gpio_config),
             CB_GPIO_WRITE(_gpio_write),
@@ -174,6 +201,8 @@ class Esp32Simulator:
             CB_MILLIS(_millis),
             CB_LOG_MSG(_log_msg),
             CB_HTTP_POST(_http_post),
+            CB_SPI_INIT(_spi_init),
+            CB_SPI_TRANSFER(_spi_transfer),
         )
 
     def _default_web_mock(self, path: str, body: str) -> Tuple[int, str]:
@@ -220,6 +249,7 @@ class Esp32Simulator:
         self.netlist.gpio_pull.clear()
         self.netlist.gpio_out.clear()
         self.netlist.ledc_duty.clear()
+        self.netlist.reset_displays()
         self.plant.reset(milk_class=milk_class, t_milk_start_c=t_milk_start_c)
         self._lib.fw_setup()
 

@@ -140,6 +140,8 @@ typedef struct {
     uint64_t (*millis)(void);
     void (*log_msg)(const char *tag, const char *msg);
     int  (*http_post)(const char *path, const char *json_body, char *resp_buf, int resp_max);
+    int  (*spi_init)(int host, int sck_gpio, int miso_gpio, int mosi_gpio, int cs_gpio, uint32_t clk_hz);
+    int  (*spi_transfer)(int host, const uint8_t *tx, uint8_t *rx, int len);
 } HalSimCallbacks;
 
 void hal_sim_bind(const HalSimCallbacks *callbacks);

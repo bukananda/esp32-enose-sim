@@ -1,0 +1,6 @@
+{
+  "id": "st7796s",
+  "name": "Uji Layar TFT ST7796S (cat.jpg & nyan_cat.mp4)",
+  "description": "Uji TFT 4.0 inci Sitronix ST7796S (480x320 RGB565, 4-Line SPI) dengan tombol fisik GANTI untuk berpindah antara foto image/cat.jpg dan video videos/nyan_cat.mp4",
+  "lib": "libst7796s_fw.so"
+}
