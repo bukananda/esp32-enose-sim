@@ -1,0 +1,12 @@
+{
+  "id": "mq135",
+  "name": "Uji Sensor MQ-135 + SHT31 Bandung (mq135_test.ino)",
+  "description": "MQ-135 + ADS1115 (0x48) + SHT31 (0x45) untuk uji NH3 & Toluena pada kelembapan Bandung (>=70% RH).",
+  "lib": "libmq135_fw.so",
+  "default_env": {
+    "gas_mode": "direct",
+    "preset": "bersih",
+    "t_ambient_c": 22.0,
+    "rh_pct": 78.0
+  }
+}

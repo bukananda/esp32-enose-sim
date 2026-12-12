@@ -1,0 +1,2810 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Simulasi ESP32</title>
+<style>
+  * { box-sizing: border-box; user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: #ffffff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: #1f2937;
+  }
+
+  /* Toolbar atas minimalis */
+  #toolbar {
+    position: fixed; top: 0; left: 0; right: 0; height: 46px;
+    background: #ffffff; border-bottom: 1px solid #e5e7eb;
+    display: flex; align-items: center; gap: 6px; padding: 0 12px;
+    z-index: 20; font-size: 12.5px; overflow-x: auto; scrollbar-width: none;
+  }
+  #toolbar::-webkit-scrollbar { display: none; }
+  #toolbar .brand {
+    font-weight: 700; color: #111827; margin-right: 4px; white-space: nowrap;
+  }
+  #toolbar button {
+    height: 30px; border: 1px solid #d1d5db; border-radius: 6px;
+    background: #ffffff; color: #1f2937; padding: 0 9px;
+    font-size: 12px; line-height: 1; display: inline-flex; align-items: center; gap: 4px;
+    cursor: pointer; white-space: nowrap; flex-shrink: 0;
+  }
+  #toolbar button:hover { background: #f3f4f6; }
+  #toolbar button.primary {
+    background: #111827; color: #ffffff; border-color: #111827;
+  }
+  #toolbar button.primary:hover { background: #374151; }
+  #toolbar button.danger { color: #b91c1c; border-color: #fecaca; }
+  #toolbar button.danger:hover { background: #fef2f2; }
+
+  .divider { width: 1px; height: 22px; background: #e5e7eb; margin: 0 2px; }
+
+  .color-group { display: flex; align-items: center; gap: 5px; }
+  .swatch {
+    width: 18px; height: 18px; border-radius: 50%; cursor: pointer;
+    border: 2px solid transparent; transition: transform 0.1s;
+  }
+  .swatch:hover { transform: scale(1.15); }
+  .swatch.active { border-color: #111827; box-shadow: 0 0 0 2px #ffffff inset; }
+
+  #hint {
+    margin-left: auto; color: #6b7280; font-size: 12px; white-space: nowrap;
+  }
+
+  /* Kanvas putih utama */
+  #stage-wrap {
+    position: fixed; top: 48px; left: 0; right: 0; bottom: 0;
+    background-color: #ffffff;
+    background-image: radial-gradient(#e5e7eb 1px, transparent 1px);
+    background-size: 20px 20px;
+    cursor: default;
+  }
+  #stage {
+    width: 100%; height: 100%; display: block;
+  }
+
+  /* Gaya elemen SVG */
+  .part-group { cursor: grab; }
+  .part-group.dragging { cursor: grabbing; }
+  .part-body { transition: filter 0.1s; }
+  .part-group.selected .part-outline {
+    stroke: #2563eb !important; stroke-width: 2.5px !important;
+  }
+
+  .pin-hit { cursor: crosshair; }
+  .pin-dot { transition: r 0.1s, fill 0.1s; }
+  .pin-wrap:hover .pin-dot { r: 6.5; stroke: #2563eb; stroke-width: 2px; }
+  .pin-wrap.wiring-src .pin-dot { r: 7; fill: #2563eb !important; stroke: #93c5fd; stroke-width: 3px; }
+  .pin-label {
+    font-family: "JetBrains Mono", "Fira Code", Consolas, monospace;
+    font-size: 9.5px; pointer-events: none;
+  }
+
+  .wire-halo {
+    fill: none; stroke: rgba(255, 255, 255, 0.85); stroke-width: 4.6px;
+    stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
+  }
+  .wire-path {
+    fill: none; stroke-linecap: round; stroke-linejoin: round;
+    cursor: pointer; transition: stroke-width 0.1s, opacity 0.15s;
+  }
+  .wire-hit {
+    fill: none; stroke: transparent; stroke-width: 14px; cursor: pointer;
+  }
+  .wire-group.power-dim .wire-path { opacity: 0.25; }
+  .wire-group.power-dim .wire-halo { opacity: 0.2; }
+  .wire-group.power-hide { display: none; }
+  .wire-group:hover .wire-path { stroke-width: 4.2px; opacity: 1 !important; }
+  .wire-group.selected .wire-path {
+    stroke-width: 4.8px; opacity: 1 !important;
+    filter: drop-shadow(0 0 4px rgba(37, 99, 235, 0.7));
+  }
+  .wire-seg-hit-v { stroke: transparent; stroke-width: 14px; cursor: ew-resize; }
+  .wire-seg-hit-h { stroke: transparent; stroke-width: 14px; cursor: ns-resize; }
+  .wire-handle {
+    fill: #ffffff; stroke: #2563eb; stroke-width: 2px;
+    opacity: 0; transition: opacity 0.12s; pointer-events: none;
+  }
+  .wire-group:hover .wire-handle,
+  .wire-group.selected .wire-handle { opacity: 1; }
+  .wire-preview {
+    fill: none; stroke-width: 3px; stroke-dasharray: 6 4;
+    pointer-events: none; stroke-linecap: round;
+  }
+  #marquee-rect {
+    fill: rgba(37, 99, 235, 0.10);
+    stroke: #2563eb; stroke-width: 1.2;
+    stroke-dasharray: 4 3; pointer-events: none;
+  }
+  .part-group.locked { cursor: not-allowed; }
+  .part-group.locked .part-outline { stroke-dasharray: 4 2; }
+
+  /* Menu Klik Kanan ala Draw.io */
+  #ctx-menu {
+    position: fixed; display: none; z-index: 100;
+    min-width: 196px; background: #f8f9fa;
+    border: 1px solid #d1d5db; border-radius: 6px;
+    padding: 5px 0; font-size: 13px; color: #1f2937;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+  }
+  .ctx-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 7px 16px 7px 26px; cursor: pointer; white-space: nowrap;
+  }
+  .ctx-item:hover:not(.disabled) { background: #e5e7eb; }
+  .ctx-item.danger { color: #dc2626; }
+  .ctx-item.disabled { color: #9ca3af; cursor: default; }
+  .ctx-item .ctx-key { color: #6b7280; font-size: 11px; margin-left: 16px; }
+  .ctx-sep { height: 1px; background: #d1d5db; margin: 4px 0; }
+
+  /* Tooltip pin mengambang */
+  #pin-tooltip {
+    position: fixed; pointer-events: none; display: none;
+    background: #111827; color: #ffffff; font-size: 11.5px;
+    padding: 4px 8px; border-radius: 5px; z-index: 50;
+    font-family: "JetBrains Mono", Consolas, monospace;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  }
+
+  /* Status bar bawah super ringan */
+  #statusbar {
+    position: fixed; bottom: 10px; right: 14px;
+    background: rgba(255, 255, 255, 0.94); border: 1px solid #e5e7eb;
+    border-radius: 8px; padding: 5px 11px; font-size: 12px; color: #4b5563;
+    display: flex; gap: 12px; align-items: center;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.04); z-index: 25;
+    transition: bottom 0.15s;
+  }
+  #statusbar b { color: #111827; }
+
+  /* Serial Monitor bawah (collapsible & resizable) */
+  #serial-drawer {
+    position: fixed; left: 0; right: 0; bottom: 0; height: 215px;
+    background: #0f172a; color: #e2e8f0;
+    border-top: 2px solid #334155;
+    display: flex; flex-direction: column; z-index: 30;
+    box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.18);
+  }
+  #serial-drawer.hidden { display: none; }
+  #serial-resizer {
+    height: 5px; cursor: ns-resize; background: transparent;
+  }
+  #serial-resizer:hover { background: #3b82f6; }
+  #serial-head {
+    height: 34px; padding: 0 12px; background: #1e293b;
+    border-bottom: 1px solid #334155;
+    display: flex; align-items: center; gap: 10px; font-size: 12px;
+  }
+  #serial-head .title { font-weight: 700; color: #f8fafc; display: flex; align-items: center; gap: 6px; }
+  #serial-dot {
+    width: 8px; height: 8px; border-radius: 50%; background: #64748b; display: inline-block;
+  }
+  #serial-dot.running { background: #22c55e; box-shadow: 0 0 6px #22c55e; }
+  .serial-badge {
+    background: #0f172a; border: 1px solid #334155; color: #94a3b8;
+    border-radius: 4px; padding: 2px 6px; font-size: 11px;
+    font-family: "JetBrains Mono", Consolas, monospace;
+  }
+  #serial-state-badge { color: #38bdf8; border-color: #0369a1; }
+  #serial-head .spacer { margin-left: auto; }
+  #serial-head button {
+    height: 24px; padding: 0 8px; border-radius: 4px; cursor: pointer;
+    background: #334155; color: #e2e8f0; border: 1px solid #475569; font-size: 11.5px;
+  }
+  #serial-head button:hover { background: #475569; }
+
+  #serial-log {
+    flex: 1; overflow-y: auto; padding: 8px 12px;
+    font-family: "JetBrains Mono", "Fira Code", Consolas, monospace;
+    font-size: 12px; line-height: 1.48; user-select: text;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .slog-line { margin: 1px 0; }
+  .slog-BOOT { color: #fbbf24; font-weight: 600; }
+  .slog-FW   { color: #86efac; }
+  .slog-TEL  { color: #7dd3fc; }
+  .slog-INFO { color: #cbd5e1; }
+  .slog-CMD  { color: #22d3ee; font-weight: 600; }
+  .slog-ERR  { color: #fca5a5; font-weight: 600; }
+  .slog-SYS  { color: #94a3b8; font-style: italic; }
+
+  #serial-input-row {
+    height: 36px; display: flex; align-items: center; gap: 6px;
+    padding: 4px 10px; background: #1e293b; border-top: 1px solid #334155;
+  }
+  #serial-input-row .prompt {
+    color: #22d3ee; font-family: "JetBrains Mono", Consolas, monospace; font-weight: 700;
+  }
+  #serial-cmd {
+    flex: 1; height: 26px; background: #0f172a; color: #f8fafc;
+    border: 1px solid #334155; border-radius: 5px; padding: 0 9px;
+    font-family: "JetBrains Mono", Consolas, monospace; font-size: 12px;
+    user-select: text; outline: none;
+  }
+  #serial-cmd:focus { border-color: #38bdf8; }
+  #serial-send {
+    height: 26px; padding: 0 12px; border-radius: 5px; cursor: pointer;
+    background: #2563eb; color: #ffffff; border: none; font-size: 12px; font-weight: 600;
+  }
+  #serial-send:hover { background: #1d4ed8; }
+  #toolbar button.run-btn { background: #16a34a; color: #ffffff; border-color: #15803d; font-weight: 600; }
+  #toolbar button.run-btn:hover { background: #15803d; }
+  #toolbar button.run-btn.active { background: #dc2626; border-color: #b91c1c; }
+  #toolbar button.testing-tab {
+    background: #eff6ff; color: #1d4ed8; border-color: #93c5fd; font-weight: 600;
+  }
+  #toolbar button.testing-tab:hover { background: #dbeafe; }
+  #toolbar button.testing-tab.in-test {
+    background: #1d4ed8; color: #ffffff; border-color: #1e40af;
+  }
+  #testing-menu {
+    position: fixed; display: none; z-index: 100;
+    min-width: 240px; background: #ffffff;
+    border: 1px solid #d1d5db; border-radius: 7px;
+    padding: 5px 0; font-size: 12.5px; color: #1f2937;
+    box-shadow: 0 10px 26px rgba(15, 23, 42, 0.16);
+  }
+  .tmenu-head {
+    padding: 5px 14px 4px; font-size: 11px; font-weight: 700;
+    color: #6b7280; text-transform: uppercase; letter-spacing: 0.4px;
+  }
+  .tmenu-item {
+    padding: 8px 14px; cursor: pointer; display: flex; flex-direction: column; gap: 2px;
+  }
+  .tmenu-item:hover { background: #eff6ff; }
+  .tmenu-item.active { background: #dbeafe; }
+  .tmenu-item .tname { font-weight: 600; color: #111827; }
+  .tmenu-item .tdesc { font-size: 11px; color: #6b7280; }
+  #comp-menu {
+    position: fixed; display: none; z-index: 100;
+    min-width: 260px; max-height: 420px; overflow-y: auto;
+    background: #ffffff; border: 1px solid #d1d5db; border-radius: 7px;
+    padding: 6px 0; font-size: 12.5px; color: #1f2937;
+    box-shadow: 0 10px 26px rgba(15, 23, 42, 0.16);
+  }
+  .cmenu-cat {
+    padding: 7px 14px 3px; font-size: 10.5px; font-weight: 700;
+    color: #6b7280; text-transform: uppercase; letter-spacing: 0.45px;
+    border-top: 1px solid #f3f4f6; margin-top: 3px;
+  }
+  .cmenu-cat:first-child { border-top: none; margin-top: 0; }
+  .cmenu-item {
+    padding: 6px 14px; cursor: pointer; color: #111827;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .cmenu-item:hover { background: #eff6ff; color: #1d4ed8; }
+
+  /* Panel Konfigurasi Lingkungan (kiri atas kanvas, collapsible) */
+  #env-panel {
+    position: fixed; top: 56px; left: 12px; z-index: 26;
+    background: rgba(255, 255, 255, 0.97);
+    border: 1px solid #d1d5db; border-radius: 9px;
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.10);
+    font-size: 12px; color: #1f2937;
+    width: 288px; max-width: calc(100vw - 24px);
+    overflow: hidden;
+  }
+  #env-panel.collapsed { width: auto; }
+  #env-head {
+    display: flex; align-items: center; gap: 7px;
+    padding: 7px 10px; cursor: pointer; background: #f8fafc;
+    border-bottom: 1px solid #e5e7eb;
+  }
+  #env-panel.collapsed #env-head { border-bottom: none; }
+  #env-head:hover { background: #f1f5f9; }
+  #env-head .env-title { font-weight: 700; color: #0f172a; white-space: nowrap; }
+  #env-pill {
+    font-size: 10.5px; font-weight: 600; color: #1d4ed8;
+    background: #eff6ff; border: 1px solid #bfdbfe;
+    border-radius: 999px; padding: 1px 7px; white-space: nowrap;
+  }
+  #env-chevron { margin-left: auto; color: #64748b; font-size: 11px; }
+  #env-body {
+    padding: 9px 11px 10px; max-height: calc(100vh - 340px);
+    overflow-y: auto; display: flex; flex-direction: column; gap: 9px;
+  }
+  #env-panel.collapsed #env-body { display: none; }
+  .env-sec-title {
+    font-size: 10.5px; font-weight: 700; color: #64748b;
+    text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 4px;
+  }
+  .env-seg {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+  }
+  .env-seg button, .env-presets button {
+    height: 25px; border: 1px solid #d1d5db; border-radius: 5px;
+    background: #ffffff; color: #334155; font-size: 11px; font-weight: 600;
+    cursor: pointer; padding: 0 6px;
+  }
+  .env-seg button:hover, .env-presets button:hover { background: #f1f5f9; }
+  .env-seg button.active {
+    background: #1d4ed8; color: #ffffff; border-color: #1d4ed8;
+  }
+  .env-presets {
+    display: flex; flex-wrap: wrap; gap: 4px;
+  }
+  .env-presets button.active {
+    background: #0f172a; color: #ffffff; border-color: #0f172a;
+  }
+  .env-row {
+    display: flex; flex-direction: column; gap: 2px; margin-bottom: 5px;
+  }
+  .env-row:last-child { margin-bottom: 0; }
+  .env-row-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  }
+  .env-lbl { font-weight: 600; color: #1e293b; font-size: 11.5px; }
+  .env-tag { font-size: 9.5px; color: #64748b; font-weight: 400; margin-left: 3px; }
+  .env-num {
+    width: 62px; height: 22px; border: 1px solid #cbd5e1; border-radius: 4px;
+    padding: 0 5px; font-size: 11.5px; text-align: right; color: #0f172a;
+    font-family: "JetBrains Mono", Consolas, monospace; user-select: text;
+  }
+  .env-slider {
+    width: 100%; height: 14px; margin: 0; accent-color: #2563eb; cursor: pointer;
+  }
+  .env-switches {
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px;
+  }
+  .env-sw {
+    display: flex; align-items: center; justify-content: center; gap: 4px;
+    height: 26px; border: 1px solid #cbd5e1; border-radius: 5px;
+    background: #f8fafc; font-size: 10.5px; font-weight: 600; cursor: pointer;
+    color: #334155;
+  }
+  .env-sw.ok { background: #ecfdf5; border-color: #86efac; color: #166534; }
+  .env-sw.warn { background: #fef2f2; border-color: #fca5a5; color: #b91c1c; }
+  #env-live {
+    background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px;
+    padding: 5px 7px; font-size: 10.5px; color: #475569;
+    font-family: "JetBrains Mono", Consolas, monospace; line-height: 1.45;
+    white-space: pre-line;
+  }
+</style>
+</head>
+<body>
+
+<div id="toolbar">
+  <span class="brand">Simulasi ESP32</span>
+
+  <button id="btn-testing-tab" class="testing-tab" title="Pilih modul uji dari folder testing/">Testing &#9662;</button>
+  <button id="btn-run" class="run-btn" title="Jalankan / Jeda firmware C ESP32-WROOM-32E-N8">&#9654; Jalankan</button>
+  <button id="btn-reboot" title="Reset & boot ulang ESP32">&#8635; Reset</button>
+  <button id="btn-serial-toggle" title="Tampilkan / sembunyikan Serial Monitor">Serial</button>
+
+  <div class="divider"></div>
+
+  <button id="btn-add-menu" class="primary" title="Pilih dan tambahkan komponen ke kanvas">+ Komponen &#9662;</button>
+
+  <div class="divider"></div>
+
+  <div class="color-group" id="wire-colors" title="Pilih warna kabel"></div>
+
+  <div class="divider"></div>
+
+  <button id="btn-starter" title="Reset ke ESP32 + sensor tanpa kabel">Set Awal</button>
+  <button id="btn-preset" title="Muat seluruh rangkaian lengkap E-Nose 4 Kanal">Preset Lengkap</button>
+  <button id="btn-power-mode" title="Ubah tampilan kabel daya & GND (Penuh / Redup / Sembunyi)">Daya: Penuh</button>
+  <button id="btn-clear" class="danger" title="Bersihkan seluruh kanvas">Kosongkan</button>
+
+  <div class="divider"></div>
+
+  <button id="btn-export">Simpan</button>
+  <button id="btn-import">Muat</button>
+  <input type="file" id="file-import" accept=".json" style="display:none" />
+  <button id="btn-reset-view" title="Kembalikan posisi & zoom kanvas">View</button>
+</div>
+
+<div id="stage-wrap">
+  <svg id="stage" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="rf-can-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#e5e7eb" />
+        <stop offset="45%" stop-color="#cbd5e1" />
+        <stop offset="100%" stop-color="#94a3b8" />
+      </linearGradient>
+      <linearGradient id="usb-metal-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#d1d5db" />
+        <stop offset="50%" stop-color="#9ca3af" />
+        <stop offset="100%" stop-color="#6b7280" />
+      </linearGradient>
+    </defs>
+    <g id="viewport">
+      <g id="layer-wires"></g>
+      <g id="layer-parts"></g>
+      <path id="wire-preview" class="wire-preview" d="" style="display:none" />
+      <g id="layer-preview-dots"></g>
+    </g>
+    <rect id="marquee-rect" x="0" y="0" width="0" height="0" style="display:none" />
+  </svg>
+</div>
+
+<div id="pin-tooltip"></div>
+<div id="ctx-menu"></div>
+<div id="testing-menu"></div>
+<div id="comp-menu"></div>
+
+<div id="env-panel" class="collapsed">
+  <div id="env-head" title="Buka / tutup konfigurasi lingkungan udara, suhu, dan kelembapan">
+    <span class="env-title">Lingkungan</span>
+    <span id="env-pill">Pneumatik · Baik</span>
+    <span id="env-chevron">&#9662;</span>
+  </div>
+  <div id="env-body">
+    <div>
+      <div class="env-sec-title">Mode Paparan Gas</div>
+      <div class="env-seg">
+        <button id="env-mode-pneumatic" class="active" title="Gas mengikuti aliran pompa, katup V2, dan tutup cawan">Aliran Pneumatik</button>
+        <button id="env-mode-direct" title="Gas udara langsung mengenai sensor tanpa menunggu pompa/katup">Paparan Langsung</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="env-sec-title">Preset Udara / Sampel Susu</div>
+      <div class="env-presets" id="env-presets">
+        <button data-preset="bersih">Bersih</button>
+        <button data-preset="baik" class="active">Baik</button>
+        <button data-preset="marjinal">Marjinal</button>
+        <button data-preset="buruk">Buruk</button>
+        <button data-preset="kustom">Kustom</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="env-sec-title">Konsentrasi Gas Udara (ppm)</div>
+      <div id="env-gas-list"></div>
+    </div>
+
+    <div>
+      <div class="env-sec-title">Suhu &amp; Kelembapan</div>
+      <div id="env-th-list"></div>
+    </div>
+
+    <div>
+      <div class="env-sec-title">Kondisi Fisik &amp; Jaringan</div>
+      <div class="env-switches">
+        <button id="env-sw-lid" class="env-sw ok" title="Sakelar tutup reed (GPIO18)">Tutup: OK</button>
+        <button id="env-sw-trip" class="env-sw ok" title="Relai pengaman panas F5 (GPIO19)">F5: Aman</button>
+        <button id="env-sw-web" class="env-sw ok" title="Status koneksi server web">Web: On</button>
+      </div>
+    </div>
+
+    <div id="env-live">Ruang sensor: menunggu simulasi...</div>
+  </div>
+</div>
+
+<div id="statusbar">
+  <span>Komponen: <b id="st-parts">0</b></span>
+  <span>Kabel: <b id="st-wires">0</b></span>
+  <span id="st-action">Siap - klik pin untuk mulai menarik kabel</span>
+</div>
+
+<div id="serial-drawer">
+  <div id="serial-resizer" title="Seret untuk ubah tinggi Serial Monitor"></div>
+  <div id="serial-head">
+    <span class="title"><span id="serial-dot"></span> Serial Monitor</span>
+    <span class="serial-badge">115200 baud</span>
+    <span class="serial-badge" id="serial-state-badge">SIAP | t=0s</span>
+    <span class="spacer"></span>
+    <button id="btn-serial-step" title="Majukan simulasi 1 detik">+1s</button>
+    <button id="btn-serial-status" title="Cek status kabel & sensor">Cek Status</button>
+    <button id="btn-serial-clear" title="Bersihkan teks Serial Monitor">Bersihkan</button>
+    <button id="btn-serial-close" title="Sembunyikan Serial Monitor">&times;</button>
+  </div>
+  <div id="serial-log"></div>
+  <div id="serial-input-row">
+    <span class="prompt">&gt;</span>
+    <input id="serial-cmd" type="text" placeholder="Ketik perintah (mis. help, status, sensor, mulai, step 10, susu buruk, tutup buka)..." autocomplete="off" />
+    <button id="serial-send">Kirim</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const WIRE_PALETTE = [
+    { name: "Merah (5V/12V)", color: "#dc2626" },
+    { name: "Hitam (GND)",    color: "#1f2937" },
+    { name: "Oranye (3.3V)",  color: "#ea580c" },
+    { name: "Biru (SDA/SIG)", color: "#2563eb" },
+    { name: "Ungu (SCL)",     color: "#7c3aed" },
+    { name: "Hijau (Analog)", color: "#16a34a" },
+    { name: "Kuning",         color: "#ca8a04" },
+  ];
+
+  let catalog = {};
+  let parts = [];       // [{ id, type, left, top, attrs }]
+  let connections = []; // [[pinKeyA, pinKeyB, color]]
+  let activeColor = WIRE_PALETTE[3].color;
+  let powerWireMode = "full"; // "full" | "dim" | "hide"
+
+  // Viewport pan & zoom
+  let view = { x: 20, y: 15, scale: 1.0 };
+
+  // State interaksi mouse
+  let draggingParts = null;   // { items: [{part, origLeft, origTop}], internalWires: [{conn, origWps}], startMouseX, startMouseY, preState, moved }
+  let draggingWireSeg = null; // { connIdx, isVertical, wpA, wpB, wps, preState, moved }
+  let panning = null;         // { startClientX, startClientY, origX, origY }
+  let marquee = null;         // { startClientX, startClientY, startWorldX, startWorldY, additive, active }
+  let wiringStart = null;     // { partId, pinId, key, waypoints }
+  let selectedPartIds = new Set();
+  let selectedWireIdxs = new Set();
+  let clipboard = null;       // { parts: [...], connections: [...] }
+  let ctxWorldPos = null;
+  let idCounter = 1;
+
+  // State Undo / Redo (Ctrl+Z / Ctrl+Y)
+  const MAX_HISTORY = 80;
+  let undoStack = [];
+  let redoStack = [];
+
+  function cloneState() {
+    return JSON.stringify({ parts, connections });
+  }
+
+  function pushUndo(snapshotStr = null) {
+    undoStack.push(snapshotStr !== null ? snapshotStr : cloneState());
+    if (undoStack.length > MAX_HISTORY) undoStack.shift();
+    redoStack = [];
+  }
+
+  function clearSelection() {
+    selectedPartIds.clear();
+    selectedWireIdxs.clear();
+  }
+
+  function totalSelectedCount() {
+    return selectedPartIds.size + selectedWireIdxs.size;
+  }
+
+  function applyHistoryState(stateStr) {
+    const parsed = JSON.parse(stateStr);
+    parts = parsed.parts || [];
+    connections = parsed.connections || [];
+    clearSelection();
+    cancelWiring();
+    renderAll();
+    syncDiagramToSim();
+  }
+
+  function undo() {
+    if (!undoStack.length) {
+      setStatus("Tidak ada langkah untuk di-Undo");
+      return;
+    }
+    redoStack.push(cloneState());
+    const prev = undoStack.pop();
+    applyHistoryState(prev);
+    setStatus(`Undo (Ctrl+Z) - sisa riwayat: ${undoStack.length}`);
+  }
+
+  function redo() {
+    if (!redoStack.length) {
+      setStatus("Tidak ada langkah untuk di-Redo");
+      return;
+    }
+    undoStack.push(cloneState());
+    const next = redoStack.pop();
+    applyHistoryState(next);
+    setStatus(`Redo (Ctrl+Y) - sisa redo: ${redoStack.length}`);
+  }
+
+  // State simulasi & Serial Monitor
+  let simRunning = false;
+  let simTimer = null;
+  let simBusy = false;
+  let serialCursor = 0;
+  let lastSnapshot = null;
+  let cmdHistory = [];
+  let cmdHistIdx = -1;
+
+  const svg = document.getElementById("stage");
+  const viewportEl = document.getElementById("viewport");
+  const layerParts = document.getElementById("layer-parts");
+  const layerWires = document.getElementById("layer-wires");
+  const wirePreview = document.getElementById("wire-preview");
+  const previewDotsLayer = document.getElementById("layer-preview-dots");
+  const marqueeRect = document.getElementById("marquee-rect");
+  const ctxMenu = document.getElementById("ctx-menu");
+  const compMenu = document.getElementById("comp-menu");
+  const btnAddMenu = document.getElementById("btn-add-menu");
+  const tooltip = document.getElementById("pin-tooltip");
+  const serialDrawer = document.getElementById("serial-drawer");
+  const serialLog = document.getElementById("serial-log");
+  const serialCmd = document.getElementById("serial-cmd");
+  const serialDot = document.getElementById("serial-dot");
+  const serialStateBadge = document.getElementById("serial-state-badge");
+  const statusBar = document.getElementById("statusbar");
+  const btnRun = document.getElementById("btn-run");
+
+  const NS = "http://www.w3.org/2000/svg";
+  function el(tag, attrs = {}, text = null) {
+    const node = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    if (text !== null) node.textContent = text;
+    return node;
+  }
+
+  function setStatus(msg) {
+    document.getElementById("st-action").textContent = msg;
+    document.getElementById("st-parts").textContent = String(parts.length);
+    document.getElementById("st-wires").textContent = String(connections.length);
+  }
+
+  function updateViewportTransform() {
+    viewportEl.setAttribute("transform", `translate(${view.x}, ${view.y}) scale(${view.scale})`);
+  }
+
+  function clientToWorld(clientX, clientY) {
+    const rect = svg.getBoundingClientRect();
+    return {
+      x: (clientX - rect.left - view.x) / view.scale,
+      y: (clientY - rect.top - view.y) / view.scale,
+    };
+  }
+
+  function snap(v) {
+    return Math.round(v / 10) * 10;
+  }
+
+  function getPinWorldPos(pinKey) {
+    const [pid, pinId] = pinKey.split(":");
+    const part = parts.find(p => p.id === pid);
+    if (!part) return null;
+    const spec = catalog[part.type];
+    if (!spec) return null;
+    const pin = spec.pins.find(pn => pn.id === pinId);
+    if (!pin) return null;
+    return { x: part.left + pin.x, y: part.top + pin.y, pin, part, spec };
+  }
+
+  function pinFillColor(kind) {
+    if (kind === "pwr_12v" || kind === "pwr_5v") return "#ef4444";
+    if (kind === "pwr_3v3") return "#f97316";
+    if (kind === "gnd") return "#111827";
+    if (kind === "i2c") return "#3b82f6";
+    if (kind === "analog") return "#10b981";
+    if (kind === "onewire") return "#d97706";
+    if (kind === "gpio_in") return "#8b5cf6";
+    return "#eab308";
+  }
+
+  function isPowerWire(p1, p2) {
+    const pwrKinds = new Set(["pwr_12v", "pwr_5v", "pwr_3v3", "gnd"]);
+    return pwrKinds.has(p1.pin?.kind) || pwrKinds.has(p2.pin?.kind);
+  }
+
+  function normalizeOrthoPoints(rawPts) {
+    const ortho = [];
+    for (const pt of rawPts) {
+      if (!ortho.length) {
+        ortho.push({ x: pt.x, y: pt.y });
+      } else {
+        const prev = ortho[ortho.length - 1];
+        if (Math.hypot(pt.x - prev.x, pt.y - prev.y) < 0.5) continue;
+        if (Math.abs(pt.x - prev.x) > 0.5 && Math.abs(pt.y - prev.y) > 0.5) {
+          ortho.push({ x: pt.x, y: prev.y });
+        }
+        ortho.push({ x: pt.x, y: pt.y });
+      }
+    }
+    const pts = [];
+    for (const pt of ortho) {
+      while (pts.length >= 2) {
+        const a = pts[pts.length - 2];
+        const b = pts[pts.length - 1];
+        const sameX = Math.abs(a.x - b.x) < 0.5 && Math.abs(b.x - pt.x) < 0.5;
+        const sameY = Math.abs(a.y - b.y) < 0.5 && Math.abs(b.y - pt.y) < 0.5;
+        if (sameX || sameY) pts.pop();
+        else break;
+      }
+      pts.push(pt);
+    }
+    return pts;
+  }
+
+  function renderPointsToPath(pts, radius = 7) {
+    if (pts.length < 2) return "";
+    let d = `M ${pts[0].x} ${pts[0].y}`;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const prev = pts[i - 1], cur = pts[i], next = pts[i + 1];
+      const v1x = cur.x - prev.x, v1y = cur.y - prev.y;
+      const v2x = next.x - cur.x, v2y = next.y - cur.y;
+      const len1 = Math.hypot(v1x, v1y);
+      const len2 = Math.hypot(v2x, v2y);
+      const r = Math.min(radius, len1 * 0.45, len2 * 0.45);
+      if (r < 0.8) {
+        d += ` L ${cur.x} ${cur.y}`;
+      } else {
+        const sx = cur.x - (v1x / len1) * r;
+        const sy = cur.y - (v1y / len1) * r;
+        const ex = cur.x + (v2x / len2) * r;
+        const ey = cur.y + (v2y / len2) * r;
+        d += ` L ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${cur.x.toFixed(1)} ${cur.y.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`;
+      }
+    }
+    const last = pts[pts.length - 1];
+    d += ` L ${last.x} ${last.y}`;
+    return d;
+  }
+
+  function getWirePoints(p1, p2, waypoints = null) {
+    if (Array.isArray(waypoints) && waypoints.length > 0) {
+      const pts = [{ x: p1.x, y: p1.y }];
+      for (const wp of waypoints) pts.push({ x: wp[0], y: wp[1] });
+      pts.push({ x: p2.x, y: p2.y });
+      return normalizeOrthoPoints(pts);
+    }
+
+    const dir1 = (p1.pin && p1.spec) ? (p1.pin.x >= p1.spec.width - 2 ? 1 : -1) : (p2.x >= p1.x ? 1 : -1);
+    const dir2 = (p2.pin && p2.spec) ? (p2.pin.x >= p2.spec.width - 2 ? 1 : -1) : (p1.x >= p2.x ? 1 : -1);
+    const stub = 18;
+    const s1x = p1.x + dir1 * stub;
+    const s2x = p2.x + dir2 * stub;
+
+    const pts = [{ x: p1.x, y: p1.y }, { x: s1x, y: p1.y }];
+    if ((dir1 > 0 && s1x <= s2x) || (dir1 < 0 && s1x >= s2x)) {
+      const midX = Math.round((s1x + s2x) / 2);
+      pts.push({ x: midX, y: p1.y }, { x: midX, y: p2.y });
+    } else {
+      const midY = Math.abs(p1.y - p2.y) > 24
+        ? Math.round((p1.y + p2.y) / 2)
+        : Math.min(p1.y, p2.y) - 28;
+      pts.push({ x: s1x, y: midY }, { x: s2x, y: midY });
+    }
+    pts.push({ x: s2x, y: p2.y }, { x: p2.x, y: p2.y });
+    return normalizeOrthoPoints(pts);
+  }
+
+  function buildWirePath(p1, p2, waypoints = null) {
+    return renderPointsToPath(getWirePoints(p1, p2, waypoints), 7);
+  }
+
+  /* ==================== Render Visual Komponen ==================== */
+
+  function renderPartVisual(g, part, spec) {
+    const w = spec.width;
+    const h = spec.height;
+    const t = part.type;
+
+    if (t === "esp32-wroom-32e") {
+      // 1. Papan PCB hitam matte ESP32 DevKit V1 (30-pin)
+      g.appendChild(el("rect", {
+        class: "part-body part-outline", x: 0, y: 0, width: w, height: h, rx: 10,
+        fill: "#1b222c", stroke: "#0f172a", "stroke-width": 1.8
+      }));
+
+      // Garis jalur tembaga halus (PCB traces) di latar belakang
+      const traceAttrs = { fill: "none", stroke: "#283445", "stroke-width": 1.1, "stroke-linecap": "round" };
+      g.appendChild(el("path", { ...traceAttrs, d: "M 55 118 L 55 132 L 72 146 L 72 172" }));
+      g.appendChild(el("path", { ...traceAttrs, d: "M 85 118 L 85 172" }));
+      g.appendChild(el("path", { ...traceAttrs, d: "M 110 118 L 110 156 L 98 172" }));
+      g.appendChild(el("path", { ...traceAttrs, d: "M 76 212 L 76 250 L 58 268" }));
+      g.appendChild(el("path", { ...traceAttrs, d: "M 94 212 L 94 250 L 112 268" }));
+      g.appendChild(el("path", { ...traceAttrs, d: "M 85 212 L 85 308" }));
+
+      // 2. Empat lubang baut sudut (copper ring emas + lubang tembus)
+      for (const [hx, hy] of [[12, 12], [w - 12, 12], [12, h - 12], [w - 12, h - 12]]) {
+        g.appendChild(el("circle", { cx: hx, cy: hy, r: 5.5, fill: "#d97706", stroke: "#f59e0b", "stroke-width": 0.9 }));
+        g.appendChild(el("circle", { cx: hx, cy: hy, r: 3.1, fill: "#ffffff" }));
+      }
+
+      // 3. Rel header pin plastik hitam kiri & kanan + pad solder emas
+      g.appendChild(el("rect", { x: -3, y: 22, width: 7, height: 296, rx: 2, fill: "#0f172a", stroke: "#334155", "stroke-width": 0.8 }));
+      g.appendChild(el("rect", { x: w - 4, y: 22, width: 7, height: 296, rx: 2, fill: "#0f172a", stroke: "#334155", "stroke-width": 0.8 }));
+
+      // 4. Antena PCB Wi-Fi / BT (meander tembaga emas di atas modul WROOM)
+      g.appendChild(el("rect", {
+        x: 42, y: 3, width: w - 84, height: 25, rx: 2,
+        fill: "#111827", stroke: "#374151", "stroke-width": 0.9
+      }));
+      g.appendChild(el("path", {
+        d: "M 50 25 L 50 8 L 60 8 L 60 20 L 70 20 L 70 8 L 80 8 L 80 20 L 90 20 L 90 8 L 100 8 L 100 20 L 110 20 L 110 8 L 120 8 L 120 25",
+        fill: "none", stroke: "#eab308", "stroke-width": 2.1, "stroke-linecap": "square", "stroke-linejoin": "miter"
+      }));
+
+      // 5. Kaleng RF Shield logam ESP32-WROOM-32E + pad solder samping
+      g.appendChild(el("rect", {
+        x: 42, y: 28, width: w - 84, height: 88, rx: 3,
+        fill: "url(#rf-can-grad)", stroke: "#64748b", "stroke-width": 1.3
+      }));
+      g.appendChild(el("rect", {
+        x: 45, y: 31, width: w - 90, height: 82, rx: 2,
+        fill: "none", stroke: "#f8fafc", "stroke-opacity": 0.55, "stroke-width": 0.9
+      }));
+      // Takik & simbol gelombang Wi-Fi halus pada kaleng RF
+      g.appendChild(el("path", {
+        d: "M 77 48 A 11 11 0 0 1 93 48 M 80 52 A 7 7 0 0 1 90 52",
+        fill: "none", stroke: "#475569", "stroke-width": 1.3, "stroke-linecap": "round"
+      }));
+      g.appendChild(el("circle", { cx: 85, cy: 55.5, r: 1.4, fill: "#475569" }));
+      g.appendChild(el("text", {
+        x: w / 2, y: 70, "text-anchor": "middle", fill: "#1e293b",
+        "font-size": 8.8, "font-weight": 700, "letter-spacing": "0.2px"
+      }, "ESP32-WROOM"));
+      g.appendChild(el("text", {
+        x: w / 2, y: 83, "text-anchor": "middle", fill: "#334155",
+        "font-size": 8.8, "font-weight": 700
+      }, "32E-N8"));
+      g.appendChild(el("text", {
+        x: w / 2, y: 97, "text-anchor": "middle", fill: "#475569",
+        "font-size": 7
+      }, "8MB FLASH | NO PSRAM"));
+      g.appendChild(el("text", {
+        x: w / 2, y: 108, "text-anchor": "middle", fill: "#64748b",
+        "font-size": 6.5
+      }, "FCC ID: 2AC7Z-ESP32"));
+
+      // Helper mini untuk menggambar SMD kapasitor/resistor 0603
+      const drawSmd = (x, y, rw, rh, bodyColor, vertical = false) => {
+        if (vertical) {
+          g.appendChild(el("rect", { x, y, width: rw, height: 2.2, fill: "#cbd5e1" }));
+          g.appendChild(el("rect", { x, y: y + 2.2, width: rw, height: rh - 4.4, fill: bodyColor }));
+          g.appendChild(el("rect", { x, y: y + rh - 2.2, width: rw, height: 2.2, fill: "#cbd5e1" }));
+        } else {
+          g.appendChild(el("rect", { x, y, width: 2.2, height: rh, fill: "#cbd5e1" }));
+          g.appendChild(el("rect", { x: x + 2.2, y, width: rw - 4.4, height: rh, fill: bodyColor }));
+          g.appendChild(el("rect", { x: x + rw - 2.2, y, width: 2.2, height: rh, fill: "#cbd5e1" }));
+        }
+      };
+
+      // 6. Regulator Tegangan AMS1117-3.3 (SOT-223, kiri tengah)
+      // Tab pembuang panas atas
+      g.appendChild(el("rect", { x: 52, y: 126, width: 14, height: 5, rx: 0.8, fill: "#cbd5e1", stroke: "#64748b", "stroke-width": 0.6 }));
+      // Badan IC hitam
+      g.appendChild(el("rect", { x: 47, y: 131, width: 24, height: 15, rx: 1.5, fill: "#0f172a", stroke: "#475569", "stroke-width": 0.8 }));
+      g.appendChild(el("text", { x: 59, y: 140.5, "text-anchor": "middle", fill: "#94a3b8", "font-size": 5.2, "font-weight": 700 }, "1117-3.3"));
+      // 3 kaki bawah SOT-223
+      for (const lx of [50, 57.5, 65]) {
+        g.appendChild(el("rect", { x: lx, y: 146, width: 3, height: 4.5, fill: "#cbd5e1" }));
+      }
+      // Kapasitor tantalum kuning & SMD keramik di sekitar regulator
+      g.appendChild(el("rect", { x: 76, y: 129, width: 11, height: 7, rx: 1, fill: "#eab308", stroke: "#a16207", "stroke-width": 0.7 }));
+      g.appendChild(el("rect", { x: 76, y: 129, width: 2.5, height: 7, fill: "#92400e" }));
+      drawSmd(76, 141, 10, 4.5, "#b45309", false);
+
+      // Bank resistor pull-up & kapasitor dekupel kanan atas (sebelah AMS1117)
+      drawSmd(96, 127, 10, 4.5, "#0f172a", false);
+      drawSmd(110, 127, 10, 4.5, "#0f172a", false);
+      drawSmd(96, 136, 10, 4.5, "#c28752", false);
+      drawSmd(110, 136, 10, 4.5, "#0f172a", false);
+      // Dioda Schottky SS14 pelindung daya USB
+      g.appendChild(el("rect", { x: 97, y: 145, width: 21, height: 9, rx: 1.2, fill: "#0f172a", stroke: "#475569", "stroke-width": 0.7 }));
+      g.appendChild(el("rect", { x: 99, y: 146, width: 2.5, height: 7, fill: "#94a3b8" }));
+      g.appendChild(el("text", { x: 109, y: 151.5, "text-anchor": "middle", fill: "#cbd5e1", "font-size": 5.5, "font-weight": 700 }, "SS14"));
+
+      // 7. Chip USB-to-UART CP2102 (QFN-28 di tengah papan)
+      const cx0 = 67, cy0 = 172, cs = 36;
+      // Kaki-kaki kecil QFN di keempat sisi
+      for (let i = 0; i < 7; i++) {
+        const off = 4 + i * 4.5;
+        g.appendChild(el("rect", { x: cx0 + off, y: cy0 - 2.5, width: 2.2, height: 2.5, fill: "#cbd5e1" }));
+        g.appendChild(el("rect", { x: cx0 + off, y: cy0 + cs, width: 2.2, height: 2.5, fill: "#cbd5e1" }));
+        g.appendChild(el("rect", { x: cx0 - 2.5, y: cy0 + off, width: 2.5, height: 2.2, fill: "#cbd5e1" }));
+        g.appendChild(el("rect", { x: cx0 + cs, y: cy0 + off, width: 2.5, height: 2.2, fill: "#cbd5e1" }));
+      }
+      g.appendChild(el("rect", {
+        x: cx0, y: cy0, width: cs, height: cs, rx: 2,
+        fill: "#0f172a", stroke: "#475569", "stroke-width": 1
+      }));
+      g.appendChild(el("circle", { cx: cx0 + 5, cy: cy0 + 5, r: 1.6, fill: "#94a3b8" }));
+      g.appendChild(el("text", { x: cx0 + cs / 2, y: cy0 + 17, "text-anchor": "middle", fill: "#cbd5e1", "font-size": 6.8, "font-weight": 700 }, "CP2102"));
+      g.appendChild(el("text", { x: cx0 + cs / 2, y: cy0 + 26, "text-anchor": "middle", fill: "#64748b", "font-size": 5.5 }, "SILABS"));
+
+      // 2 Transistor auto-flash SOT-23 (S8050) di kiri & kanan CP2102
+      for (const tx of [48, 111]) {
+        g.appendChild(el("rect", { x: tx, y: 179, width: 10, height: 7, rx: 1, fill: "#0f172a", stroke: "#475569", "stroke-width": 0.7 }));
+        g.appendChild(el("rect", { x: tx + 1.5, y: 176.8, width: 2, height: 2.2, fill: "#cbd5e1" }));
+        g.appendChild(el("rect", { x: tx + 6.5, y: 176.8, width: 2, height: 2.2, fill: "#cbd5e1" }));
+        g.appendChild(el("rect", { x: tx + 4, y: 186, width: 2, height: 2.2, fill: "#cbd5e1" }));
+        drawSmd(tx, 194, 10, 4.5, "#0f172a", false);
+        drawSmd(tx, 202, 10, 4.5, "#c28752", false);
+      }
+
+      // 8. LED SMD on-board (Merah PWR kiri & Biru GPIO2 kanan) + resistor SMD
+      // LED Merah PWR
+      // LED Merah PWR (menyala terang saat simulasi berjalan)
+      if (simRunning) {
+        g.appendChild(el("circle", { cx: 54, cy: 228.8, r: 7.5, fill: "#ef4444", "fill-opacity": 0.4 }));
+      }
+      g.appendChild(el("rect", { x: 49, y: 226, width: 10, height: 5.5, rx: 1, fill: "#cbd5e1" }));
+      g.appendChild(el("rect", { x: 51, y: 227, width: 6, height: 3.5, rx: 0.8, fill: simRunning ? "#ff3b30" : "#ef4444", "fill-opacity": simRunning ? 1.0 : 0.45 }));
+      g.appendChild(el("text", { x: 54, y: 240, "text-anchor": "middle", fill: "#94a3b8", "font-size": 6.5, "font-weight": 600 }, "PWR"));
+      drawSmd(63, 226.5, 9, 4.5, "#0f172a", false);
+
+      // LED Biru GPIO2 (D2) - menyala terang dengan pendaran biru saat GPIO2 HIGH!
+      const d2Lit = Boolean(lastSnapshot?.physical?.esp32_d2_led);
+      if (d2Lit) {
+        g.appendChild(el("circle", { cx: 116, cy: 228.8, r: 9.5, fill: "#38bdf8", "fill-opacity": 0.55 }));
+      }
+      g.appendChild(el("rect", { x: 111, y: 226, width: 10, height: 5.5, rx: 1, fill: "#cbd5e1" }));
+      g.appendChild(el("rect", { x: 113, y: 227, width: 6, height: 3.5, rx: 0.8, fill: d2Lit ? "#60a5fa" : "#1e3a8a" }));
+      g.appendChild(el("text", { x: 116, y: 240, "text-anchor": "middle", fill: d2Lit ? "#7dd3fc" : "#94a3b8", "font-size": 6.5, "font-weight": 600 }, "D2"));
+      drawSmd(98, 226.5, 9, 4.5, "#0f172a", false);
+
+      // Silkscreen nama board di tengah
+      g.appendChild(el("text", { x: w / 2, y: 253, "text-anchor": "middle", fill: "#cbd5e1", "font-size": 7.5, "font-weight": 700, "letter-spacing": "0.5px" }, "ESP32 DEVKIT V1"));
+
+      // 9. Dua Tombol Fisik SMD: EN (Reset, kiri) & BOOT (kanan)
+      const drawMicroBtn = (bx, by, lbl) => {
+        // Kaki solder SMD kiri-kanan
+        g.appendChild(el("rect", { x: bx - 2.5, y: by + 3, width: 2.5, height: 3, fill: "#cbd5e1" }));
+        g.appendChild(el("rect", { x: bx - 2.5, y: by + 12, width: 2.5, height: 3, fill: "#cbd5e1" }));
+        g.appendChild(el("rect", { x: bx + 18, y: by + 3, width: 2.5, height: 3, fill: "#cbd5e1" }));
+        g.appendChild(el("rect", { x: bx + 18, y: by + 12, width: 2.5, height: 3, fill: "#cbd5e1" }));
+        // Rangka logam perak tombol
+        g.appendChild(el("rect", { x: bx, y: by, width: 18, height: 18, rx: 2.5, fill: "#e2e8f0", stroke: "#64748b", "stroke-width": 0.9 }));
+        // Plunger hitam bundar di tengah
+        g.appendChild(el("circle", { cx: bx + 9, cy: by + 9, r: 5.2, fill: "#1e293b", stroke: "#475569", "stroke-width": 0.8 }));
+        g.appendChild(el("circle", { cx: bx + 8.3, cy: by + 8.3, r: 2, fill: "#475569", "fill-opacity": 0.5 }));
+        // Label silkscreen di bawah tombol
+        g.appendChild(el("text", { x: bx + 9, y: by + 27, "text-anchor": "middle", fill: "#cbd5e1", "font-size": 7, "font-weight": 700 }, lbl));
+      };
+      drawMicroBtn(47, 265, "EN");
+      drawMicroBtn(105, 265, "BOOT");
+      // 2 kapasitor kecil di antara EN & BOOT
+      drawSmd(77, 271, 4.5, 10, "#c28752", true);
+      drawSmd(88, 271, 4.5, 10, "#0f172a", true);
+
+      // 10. Konektor Micro-USB Logam detail di bagian bawah tengah
+      g.appendChild(el("rect", {
+        x: w / 2 - 22, y: h - 30, width: 44, height: 31, rx: 3,
+        fill: "url(#usb-metal-grad)", stroke: "#4b5563", "stroke-width": 1.2
+      }));
+      // Kuping solder samping & alur pelindung Micro-USB
+      g.appendChild(el("rect", { x: w / 2 - 25, y: h - 22, width: 4, height: 8, rx: 1, fill: "#cbd5e1" }));
+      g.appendChild(el("rect", { x: w / 2 + 21, y: h - 22, width: 4, height: 8, rx: 1, fill: "#cbd5e1" }));
+      g.appendChild(el("rect", { x: w / 2 - 15, y: h - 25, width: 30, height: 10, rx: 1.5, fill: "#64748b", "fill-opacity": 0.45 }));
+      g.appendChild(el("rect", { x: w / 2 - 14, y: h - 7, width: 28, height: 6, rx: 1, fill: "#1e293b" }));
+      g.appendChild(el("text", {
+        x: w / 2, y: h - 16, "text-anchor": "middle", fill: "#111827",
+        "font-size": 7.5, "font-weight": 700
+      }, "MICRO USB"));
+    } else if (t === "mq135" || t === "mq3b" || t === "tgs2602" || t === "tgs2620") {
+      // PCB biru/hijau modul sensor gas + kepala tabung metal sensor
+      const pcbFill = (t.startsWith("mq")) ? "#1e3a8a" : "#065f46";
+      const pcbStroke = (t.startsWith("mq")) ? "#1d4ed8" : "#047857";
+      g.appendChild(el("rect", {
+        class: "part-body part-outline", x: 0, y: 0, width: w, height: h, rx: 8,
+        fill: pcbFill, stroke: pcbStroke, "stroke-width": 1.6
+      }));
+      // Tabung sensor logam (posisikan rapi di tengah agar tidak menabrak label pin)
+      const cx = Math.round(w * 0.56);
+      g.appendChild(el("circle", {
+        cx, cy: h / 2, r: 17, fill: "#e5e7eb", stroke: "#9ca3af", "stroke-width": 1.8
+      }));
+      g.appendChild(el("circle", {
+        cx, cy: h / 2, r: 12, fill: "#cbd5e1", stroke: "#94a3b8", "stroke-width": 1, "stroke-dasharray": "2 2"
+      }));
+      g.appendChild(el("text", {
+        x: cx, y: h / 2 + 3, "text-anchor": "middle", fill: "#111827",
+        "font-size": 7.5, "font-weight": 700
+      }, t.toUpperCase()));
+    } else if (t === "lcd2004-i2c") {
+      const lcdOn = Boolean(lastSnapshot?.physical?.lcd_powered);
+      const lines = lastSnapshot?.physical?.lcd_lines || [];
+      g.appendChild(el("rect", {
+        class: "part-body part-outline", x: 0, y: 0, width: w, height: h, rx: 8,
+        fill: "#14532d", stroke: "#166534", "stroke-width": 1.6
+      }));
+      g.appendChild(el("rect", {
+        x: 42, y: 10, width: w - 50, height: h - 20, rx: 4,
+        fill: lcdOn ? "#a3e635" : "#4d7c0f", stroke: "#365314", "stroke-width": 1.4
+      }));
+      if (lcdOn && lines.length === 4) {
+        for (let r = 0; r < 4; r++) {
+          g.appendChild(el("text", {
+            x: 48, y: 26 + r * 17, fill: "#1a2e05",
+            "font-family": "JetBrains Mono, Consolas, monospace",
+            "font-size": 8.4, "font-weight": 700, "xml:space": "preserve"
+          }, lines[r] || ""));
+        }
+      } else {
+        g.appendChild(el("text", {
+          x: 42 + (w - 50) / 2, y: h / 2 + 4, "text-anchor": "middle",
+          fill: "#1a2e05", "font-size": 10.5, "font-weight": 700, "fill-opacity": 0.75
+        }, "LCD 20x4 I2C (0x27)"));
+      }
+    } else if (t === "led") {
+      const cMap = { green: "#22c55e", yellow: "#eab308", red: "#ef4444" };
+      const c = cMap[part.attrs?.color] || "#22c55e";
+      const ledState = lastSnapshot?.physical?.leds?.[part.id];
+      const lit = Boolean(ledState?.lit);
+      g.appendChild(el("rect", {
+        class: "part-body part-outline", x: 0, y: 0, width: w, height: h, rx: 8,
+        fill: "#f8fafc", stroke: lit ? c : "#cbd5e1", "stroke-width": lit ? 2.2 : 1.5
+      }));
+      if (lit) {
+        g.appendChild(el("circle", {
+          cx: w - 22, cy: h / 2, r: 18, fill: c, "fill-opacity": 0.35
+        }));
+      }
+      g.appendChild(el("circle", {
+        cx: w - 22, cy: h / 2, r: 12, fill: c,
+        "fill-opacity": lit ? 1.0 : 0.28, stroke: "#374151", "stroke-width": 1.2
+      }));
+    } else if (t === "psu-rail") {
+      g.appendChild(el("rect", {
+        class: "part-body part-outline", x: 0, y: 0, width: w, height: h, rx: 8,
+        fill: "#fef3c7", stroke: "#d97706", "stroke-width": 1.6
+      }));
+      g.appendChild(el("text", {
+        x: 12, y: 34, fill: "#92400e", "font-size": 11, "font-weight": 700
+      }, "CATU DAYA"));
+      g.appendChild(el("text", {
+        x: 12, y: 50, fill: "#78350f", "font-size": 9.5
+      }, "12V / 5V / 3,3V"));
+      g.appendChild(el("text", {
+        x: 12, y: 66, fill: "#78350f", "font-size": 9.5
+      }, "+ Vref & GND"));
+    } else {
+      // Modul PCB standar bersih (ADS1115, SHT31, DS18B20, DS3231, tombol, aktuator, pengaman)
+      const bgMap = {
+        "ads1115": "#eff6ff",
+        "sht31": "#f0fdf4",
+        "ds18b20": "#fff7ed",
+        "ds3231": "#faf5ff",
+        "pushbutton": "#f8fafc",
+        "reed-switch": "#fdf2f8",
+        "thermal-trip": "#fef2f2",
+        "air-pump": "#ecfeff",
+        "solenoid-valve": "#f5f3ff",
+        "heater-mosfet": "#fff7ed",
+      };
+      const stMap = {
+        "ads1115": "#3b82f6",
+        "sht31": "#22c55e",
+        "ds18b20": "#f97316",
+        "ds3231": "#a855f7",
+        "pushbutton": "#64748b",
+        "reed-switch": "#db2777",
+        "thermal-trip": "#dc2626",
+        "air-pump": "#06b6d4",
+        "solenoid-valve": "#7c3aed",
+        "heater-mosfet": "#ea580c",
+      };
+      g.appendChild(el("rect", {
+        class: "part-body part-outline", x: 0, y: 0, width: w, height: h, rx: 8,
+        fill: bgMap[t] || "#f8fafc", stroke: stMap[t] || "#94a3b8", "stroke-width": 1.6
+      }));
+      const titleText = part.attrs?.label || part.id.toUpperCase();
+      g.appendChild(el("text", {
+        x: w / 2 + 8, y: h / 2 - 3, "text-anchor": "middle", fill: "#111827",
+        "font-size": 10.5, "font-weight": 700
+      }, titleText));
+      const subText = part.attrs?.address || part.attrs?.role || t;
+      g.appendChild(el("text", {
+        x: w / 2 + 8, y: h / 2 + 11, "text-anchor": "middle", fill: "#6b7280",
+        "font-size": 9
+      }, String(subText)));
+    }
+
+    // Label ID kecil di atas kotak komponen
+    g.appendChild(el("text", {
+      x: w / 2, y: -6, "text-anchor": "middle", fill: "#4b5563",
+      "font-size": 10, "font-weight": 600, "pointer-events": "none"
+    }, part.id));
+  }
+
+  function renderAllParts() {
+    layerParts.innerHTML = "";
+    const darkBgTypes = new Set(["esp32-wroom-32e", "mq135", "mq3b", "tgs2602", "tgs2620", "lcd2004-i2c"]);
+
+    for (const part of parts) {
+      const spec = catalog[part.type];
+      if (!spec) continue;
+
+      const g = el("g", {
+        class: "part-group" + (selectedPartIds.has(part.id) ? " selected" : "") + (part.locked ? " locked" : ""),
+        "data-id": part.id,
+        transform: `translate(${part.left}, ${part.top})`,
+      });
+
+      renderPartVisual(g, part, spec);
+
+      // Ikon gembok kecil di sudut kanan atas bila komponen dikunci (Lock/Unlock)
+      if (part.locked) {
+        const lk = el("g", { transform: `translate(${spec.width - 15}, 4)`, "pointer-events": "none" });
+        lk.appendChild(el("rect", { x: 0, y: 5, width: 10, height: 8, rx: 1.5, fill: "#dc2626", stroke: "#ffffff", "stroke-width": 0.9 }));
+        lk.appendChild(el("path", { d: "M 2.5 5 V 3 A 2.5 2.5 0 0 1 7.5 3 V 5", fill: "none", stroke: "#dc2626", "stroke-width": 1.6 }));
+        g.appendChild(lk);
+      }
+
+      // Render semua pin
+      const isDark = darkBgTypes.has(part.type);
+      for (const pin of spec.pins) {
+        const key = `${part.id}:${pin.id}`;
+        const pw = el("g", {
+          class: "pin-wrap" + (wiringStart && wiringStart.key === key ? " wiring-src" : ""),
+          "data-pin": key,
+        });
+
+        // Label pin di dalam badan komponen
+        const onRight = pin.x >= spec.width - 2;
+        const lblX = onRight ? pin.x - 9 : pin.x + 9;
+        const anchor = onRight ? "end" : "start";
+        pw.appendChild(el("text", {
+          class: "pin-label",
+          x: lblX, y: pin.y + 3.2,
+          "text-anchor": anchor,
+          fill: isDark ? "#e5e7eb" : "#374151",
+        }, pin.label));
+
+        // Titik pin fisik + area klik lebar agar mudah diklik mouse
+        pw.appendChild(el("circle", {
+          class: "pin-dot",
+          cx: pin.x, cy: pin.y, r: 4.8,
+          fill: pinFillColor(pin.kind),
+          stroke: "#ffffff", "stroke-width": 1.4,
+        }));
+        pw.appendChild(el("circle", {
+          class: "pin-hit",
+          cx: pin.x, cy: pin.y, r: 9.5,
+          fill: "transparent",
+        }));
+
+        pw.addEventListener("mouseenter", (e) => {
+          tooltip.textContent = `${part.id}:${pin.id} (${pin.label})`;
+          tooltip.style.display = "block";
+          tooltip.style.left = (e.clientX + 12) + "px";
+          tooltip.style.top = (e.clientY - 26) + "px";
+        });
+        pw.addEventListener("mousemove", (e) => {
+          tooltip.style.left = (e.clientX + 12) + "px";
+          tooltip.style.top = (e.clientY - 26) + "px";
+        });
+        pw.addEventListener("mouseleave", () => {
+          tooltip.style.display = "none";
+        });
+        pw.addEventListener("mousedown", (e) => {
+          e.stopPropagation();
+          if (e.button !== 0) return;
+          handlePinClick(part.id, pin.id, key);
+        });
+
+        g.appendChild(pw);
+      }
+
+      // Seleksi (klik kiri) & geser grup komponen; tombol tengah untuk pan kanvas; klik kanan untuk menu
+      g.addEventListener("mousedown", (e) => {
+        if (e.button === 1) return; // Biarkan mouse tengah bubble ke SVG untuk pan kanvas
+        if (e.button !== 0) return;
+        if (wiringStart) return;
+        e.stopPropagation();
+        closeContextMenu();
+
+        if (e.shiftKey) {
+          if (selectedPartIds.has(part.id)) selectedPartIds.delete(part.id);
+          else selectedPartIds.add(part.id);
+          renderSelectionOnly();
+          setStatus(`Terpilih: ${totalSelectedCount()} item`);
+          return;
+        }
+
+        if (!selectedPartIds.has(part.id)) {
+          clearSelection();
+          selectedPartIds.add(part.id);
+        }
+        renderSelectionOnly();
+
+        if (part.locked) {
+          setStatus(`${part.id} terkunci (klik kanan -> Lock/Unlock untuk membuka)`);
+          return;
+        }
+
+        // Siapkan drag grup untuk seluruh komponen terpilih yang tidak terkunci
+        const wpos = clientToWorld(e.clientX, e.clientY);
+        const items = parts
+          .filter(p => selectedPartIds.has(p.id) && !p.locked)
+          .map(p => ({ part: p, origLeft: p.left, origTop: p.top }));
+        const movedIds = new Set(items.map(it => it.part.id));
+        const internalWires = [];
+        for (const conn of connections) {
+          const pA = conn[0].split(":")[0], pB = conn[1].split(":")[0];
+          if (movedIds.has(pA) && movedIds.has(pB) && Array.isArray(conn[3])) {
+            internalWires.push({ conn, origWps: conn[3].map(pt => [pt[0], pt[1]]) });
+          }
+        }
+        draggingParts = {
+          items,
+          movedIds,
+          internalWires,
+          startMouseX: wpos.x,
+          startMouseY: wpos.y,
+          preState: cloneState(),
+          moved: false,
+        };
+        g.classList.add("dragging");
+        setStatus(
+          items.length > 1
+            ? `Memindahkan ${items.length} komponen sekaligus`
+            : `Dipilih: ${part.id} (${part.type}) - seret untuk pindah, klik kanan untuk menu`
+        );
+      });
+
+      g.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (wiringStart) { cancelWiring(); return; }
+        if (!selectedPartIds.has(part.id)) {
+          clearSelection();
+          selectedPartIds.add(part.id);
+          renderSelectionOnly();
+        }
+        openContextMenu(e.clientX, e.clientY);
+      });
+
+      layerParts.appendChild(g);
+    }
+  }
+
+  function renderAllWires() {
+    layerWires.innerHTML = "";
+    connections.forEach((conn, idx) => {
+      const p1 = getPinWorldPos(conn[0]);
+      const p2 = getPinWorldPos(conn[1]);
+      if (!p1 || !p2) return;
+
+      const pts = getWirePoints(p1, p2, conn[3] || null);
+      const d = renderPointsToPath(pts, 7);
+      const color = conn[2] || "#2563eb";
+      const isPwr = isPowerWire(p1, p2);
+      let extraCls = "";
+      if (isPwr && powerWireMode === "dim") extraCls = " power-dim";
+      else if (isPwr && powerWireMode === "hide") extraCls = " power-hide";
+
+      const wg = el("g", {
+        class: "wire-group" + (selectedWireIdxs.has(idx) ? " selected" : "") + extraCls,
+        "data-idx": String(idx),
+      });
+
+      wg.appendChild(el("path", { class: "wire-hit", d }));
+      wg.appendChild(el("path", { class: "wire-halo", d }));
+      wg.appendChild(el("path", { class: "wire-path", d, stroke: color, "stroke-width": 2.3 }));
+
+      // Segmen tengah kabel yang bisa digeser dengan mouse (vertikal <-> kiri/kanan, horizontal <-> atas/bawah)
+      if (pts.length >= 4) {
+        for (let i = 1; i <= pts.length - 3; i++) {
+          const a = pts[i], b = pts[i + 1];
+          const isVert = Math.abs(a.x - b.x) < 0.5;
+          const isHorz = Math.abs(a.y - b.y) < 0.5;
+          if (!isVert && !isHorz) continue;
+          if (Math.hypot(b.x - a.x, b.y - a.y) < 10) continue;
+
+          const hitLine = el("line", {
+            x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+            class: isVert ? "wire-seg-hit-v" : "wire-seg-hit-h",
+          });
+          hitLine.addEventListener("mousedown", (e) => {
+            if (e.button !== 0 || wiringStart) return;
+            e.stopPropagation();
+            closeContextMenu();
+            clearSelection();
+            selectedWireIdxs.add(idx);
+            const wps = pts.slice(1, -1).map(pt => [pt.x, pt.y]);
+            draggingWireSeg = {
+              connIdx: idx,
+              isVertical: isVert,
+              wpA: i - 1,
+              wpB: i,
+              wps,
+              preState: cloneState(),
+              moved: false,
+            };
+            renderSelectionOnly();
+            setStatus(
+              isVert
+                ? "Seret segmen kabel ke kiri / kanan (lepas untuk selesai)"
+                : "Seret segmen kabel ke atas / bawah (lepas untuk selesai)"
+            );
+          });
+          hitLine.addEventListener("dblclick", (e) => {
+            e.stopPropagation();
+            if (wiringStart) return;
+            const wpos = clientToWorld(e.clientX, e.clientY);
+            const wps = pts.slice(1, -1).map(pt => [pt.x, pt.y]);
+            pushUndo();
+            if (isVert) {
+              const splitY = Math.round(wpos.y / 5) * 5;
+              const x0 = wps[i - 1][0];
+              // Pecah segmen vertikal menjadi belokan baru (bergeser 20 px agar langsung terlihat & bisa diseret)
+              wps.splice(i, 0, [x0, splitY], [x0 + 20, splitY]);
+              wps[i + 2][0] = x0 + 20;
+            } else {
+              const splitX = Math.round(wpos.x / 5) * 5;
+              const y0 = wps[i - 1][1];
+              wps.splice(i, 0, [splitX, y0], [splitX, y0 + 20]);
+              wps[i + 2][1] = y0 + 20;
+            }
+            conn[3] = wps;
+            clearSelection();
+            selectedWireIdxs.add(idx);
+            renderAllWires();
+            setStatus("Waypoint belokan baru ditambahkan (seret segmen untuk atur posisi, Ctrl+Z untuk Undo)");
+          });
+          wg.appendChild(hitLine);
+
+          // Titik pegangan kecil di tengah segmen (muncul saat hover/dipilih)
+          wg.appendChild(el("circle", {
+            class: "wire-handle",
+            cx: (a.x + b.x) / 2,
+            cy: (a.y + b.y) / 2,
+            r: 4.2,
+          }));
+        }
+      } else if (pts.length === 2) {
+        // Kabel lurus 2 titik (mis. sejajar horizontal) -> bisa ditarik keluar jadi lengkungan ortogonal
+        const a = pts[0], b = pts[1];
+        const isVert = Math.abs(a.x - b.x) < 0.5;
+        const hitLine = el("line", {
+          x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+          class: isVert ? "wire-seg-hit-v" : "wire-seg-hit-h",
+        });
+        hitLine.addEventListener("mousedown", (e) => {
+          if (e.button !== 0 || wiringStart) return;
+          e.stopPropagation();
+          closeContextMenu();
+          clearSelection();
+          selectedWireIdxs.add(idx);
+          const m1x = Math.round(a.x + (b.x - a.x) * 0.25);
+          const m2x = Math.round(a.x + (b.x - a.x) * 0.75);
+          const m1y = Math.round(a.y + (b.y - a.y) * 0.25);
+          const m2y = Math.round(a.y + (b.y - a.y) * 0.75);
+          const wps = isVert ? [[a.x, m1y], [a.x, m2y]] : [[m1x, a.y], [m2x, a.y]];
+          draggingWireSeg = {
+            connIdx: idx,
+            isVertical: isVert,
+            wpA: 0,
+            wpB: 1,
+            wps,
+            preState: cloneState(),
+            moved: false,
+          };
+          renderSelectionOnly();
+        });
+        wg.appendChild(hitLine);
+        wg.appendChild(el("circle", {
+          class: "wire-handle",
+          cx: (a.x + b.x) / 2,
+          cy: (a.y + b.y) / 2,
+          r: 4.2,
+        }));
+      }
+
+      wg.addEventListener("mousedown", (e) => {
+        if (e.button === 1) return; // Biarkan mouse tengah pan kanvas
+        if (e.button !== 0) return;
+        e.stopPropagation();
+        closeContextMenu();
+        if (e.shiftKey) {
+          if (selectedWireIdxs.has(idx)) selectedWireIdxs.delete(idx);
+          else selectedWireIdxs.add(idx);
+        } else {
+          clearSelection();
+          selectedWireIdxs.add(idx);
+        }
+        renderSelectionOnly();
+        setStatus(`Kabel dipilih: ${conn[0]} <-> ${conn[1]} (klik kanan untuk menu, Del untuk hapus)`);
+      });
+
+      wg.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (wiringStart) { cancelWiring(); return; }
+        if (!selectedWireIdxs.has(idx)) {
+          clearSelection();
+          selectedWireIdxs.add(idx);
+          renderSelectionOnly();
+        }
+        openContextMenu(e.clientX, e.clientY);
+      });
+
+      layerWires.appendChild(wg);
+    });
+    setStatus(document.getElementById("st-action").textContent);
+  }
+
+  function renderSelectionOnly() {
+    layerParts.querySelectorAll(".part-group").forEach(g => {
+      g.classList.toggle("selected", selectedPartIds.has(g.getAttribute("data-id")));
+    });
+    layerWires.querySelectorAll(".wire-group").forEach(g => {
+      g.classList.toggle("selected", selectedWireIdxs.has(Number(g.getAttribute("data-idx"))));
+    });
+  }
+
+  function renderAll() {
+    renderAllParts();
+    renderAllWires();
+  }
+
+  /* ==================== Logika Pengkabelan & Edit ==================== */
+
+  function renderPreviewDots() {
+    previewDotsLayer.innerHTML = "";
+    if (!wiringStart || !wiringStart.waypoints.length) return;
+    for (const wp of wiringStart.waypoints) {
+      previewDotsLayer.appendChild(el("circle", {
+        cx: wp[0], cy: wp[1], r: 4,
+        fill: "#ffffff", stroke: activeColor, "stroke-width": 2,
+        "pointer-events": "none",
+      }));
+    }
+  }
+
+  function updateWirePreviewTo(worldPt) {
+    if (!wiringStart) return;
+    const p1 = getPinWorldPos(wiringStart.key);
+    if (!p1) return;
+    const pts = [{ x: p1.x, y: p1.y }];
+    for (const wp of wiringStart.waypoints) pts.push({ x: wp[0], y: wp[1] });
+    pts.push({ x: worldPt.x, y: worldPt.y });
+    wirePreview.setAttribute("d", renderPointsToPath(normalizeOrthoPoints(pts), 7));
+    renderPreviewDots();
+  }
+
+  function handlePinClick(partId, pinId, key) {
+    if (!wiringStart) {
+      wiringStart = { partId, pinId, key, waypoints: [] };
+      const pos = getPinWorldPos(key);
+      wirePreview.setAttribute("stroke", activeColor);
+      wirePreview.setAttribute("d", `M ${pos.x} ${pos.y} L ${pos.x} ${pos.y}`);
+      wirePreview.style.display = "block";
+      renderPreviewDots();
+      renderAllParts();
+      setStatus(`Menarik kabel dari ${key} -> klik area kosong untuk waypoint, klik pin tujuan untuk selesai (Esc = batal)`);
+      return;
+    }
+
+    if (wiringStart.key === key) {
+      cancelWiring();
+      return;
+    }
+
+    // Cegah duplikat persis antara 2 pin yang sama
+    const exists = connections.some(
+      c => (c[0] === wiringStart.key && c[1] === key) || (c[0] === key && c[1] === wiringStart.key)
+    );
+    if (!exists) {
+      pushUndo();
+      if (wiringStart.waypoints.length > 0) {
+        const p1 = getPinWorldPos(wiringStart.key);
+        const p2 = getPinWorldPos(key);
+        const raw = [{ x: p1.x, y: p1.y }, ...wiringStart.waypoints.map(w => ({ x: w[0], y: w[1] })), { x: p2.x, y: p2.y }];
+        const norm = normalizeOrthoPoints(raw).slice(1, -1).map(pt => [pt.x, pt.y]);
+        connections.push([wiringStart.key, key, activeColor, norm]);
+      } else {
+        connections.push([wiringStart.key, key, activeColor]);
+      }
+      setStatus(`Tersambung: ${wiringStart.key} <-> ${key}`);
+      syncDiagramToSim();
+    } else {
+      setStatus(`Kabel ${wiringStart.key} <-> ${key} sudah ada`);
+    }
+
+    wiringStart = null;
+    wirePreview.style.display = "none";
+    previewDotsLayer.innerHTML = "";
+    renderAll();
+  }
+
+  function cancelWiring() {
+    if (!wiringStart) return;
+    wiringStart = null;
+    wirePreview.style.display = "none";
+    previewDotsLayer.innerHTML = "";
+    renderAllParts();
+    setStatus("Penarikan kabel dibatalkan");
+  }
+
+  function uniquePartId(baseId) {
+    const clean = String(baseId).replace(/_\d+$/, "");
+    let n = 2;
+    let candidate = `${clean}_${n}`;
+    while (parts.some(p => p.id === candidate)) {
+      n++;
+      candidate = `${clean}_${n}`;
+    }
+    return candidate;
+  }
+
+  function deleteSelection() {
+    const unlockedParts = new Set(
+      parts.filter(p => selectedPartIds.has(p.id) && !p.locked).map(p => p.id)
+    );
+    const wiresToDelete = new Set(selectedWireIdxs);
+    const totalDel = unlockedParts.size + wiresToDelete.size;
+    if (totalDel === 0) {
+      if (selectedPartIds.size > 0) setStatus("Komponen terpilih terkunci - klik kanan -> Lock/Unlock untuk membuka");
+      return;
+    }
+    pushUndo();
+    connections = connections.filter((c, idx) => {
+      if (wiresToDelete.has(idx)) return false;
+      const pA = c[0].split(":")[0], pB = c[1].split(":")[0];
+      if (unlockedParts.has(pA) || unlockedParts.has(pB)) return false;
+      return true;
+    });
+    parts = parts.filter(p => !unlockedParts.has(p.id));
+    clearSelection();
+    renderAll();
+    setStatus(`Dihapus: ${totalDel} item (Ctrl+Z untuk Undo)`);
+    syncDiagramToSim();
+  }
+
+  function copySelection() {
+    if (selectedPartIds.size === 0) {
+      setStatus("Pilih minimal 1 komponen terlebih dahulu untuk Copy");
+      return false;
+    }
+    const selParts = parts
+      .filter(p => selectedPartIds.has(p.id))
+      .map(p => JSON.parse(JSON.stringify(p)));
+    const selIds = new Set(selParts.map(p => p.id));
+    const selWires = connections
+      .filter(c => selIds.has(c[0].split(":")[0]) && selIds.has(c[1].split(":")[0]))
+      .map(c => JSON.parse(JSON.stringify(c)));
+    clipboard = { parts: selParts, connections: selWires };
+    setStatus(`Disalin: ${selParts.length} komponen & ${selWires.length} kabel`);
+    return true;
+  }
+
+  function cutSelection() {
+    if (copySelection()) {
+      deleteSelection();
+      setStatus("Cut berhasil (Ctrl+V untuk Paste, Ctrl+Z untuk Undo)");
+    }
+  }
+
+  function pasteFromData(srcData, offsetX = 30, offsetY = 30, targetWorld = null) {
+    if (!srcData || !srcData.parts || !srcData.parts.length) return;
+    pushUndo();
+    let dx = offsetX, dy = offsetY;
+    if (targetWorld) {
+      const minX = Math.min(...srcData.parts.map(p => p.left));
+      const minY = Math.min(...srcData.parts.map(p => p.top));
+      dx = snap(targetWorld.x - minX);
+      dy = snap(targetWorld.y - minY);
+    }
+
+    const idMap = {};
+    const newParts = [];
+    for (const orig of srcData.parts) {
+      const nid = uniquePartId(orig.id);
+      idMap[orig.id] = nid;
+      const clone = JSON.parse(JSON.stringify(orig));
+      clone.id = nid;
+      clone.left = snap(orig.left + dx);
+      clone.top = snap(orig.top + dy);
+      delete clone.locked;
+      parts.push(clone);
+      newParts.push(clone);
+    }
+    const newWireIdxs = [];
+    for (const c of (srcData.connections || [])) {
+      const [aP, aPin] = c[0].split(":");
+      const [bP, bPin] = c[1].split(":");
+      if (!idMap[aP] || !idMap[bP]) continue;
+      const nc = [`${idMap[aP]}:${aPin}`, `${idMap[bP]}:${bPin}`, c[2]];
+      if (Array.isArray(c[3])) {
+        nc.push(c[3].map(pt => [pt[0] + dx, pt[1] + dy]));
+      }
+      newWireIdxs.push(connections.length);
+      connections.push(nc);
+    }
+    clearSelection();
+    newParts.forEach(p => selectedPartIds.add(p.id));
+    newWireIdxs.forEach(i => selectedWireIdxs.add(i));
+    renderAll();
+    syncDiagramToSim();
+  }
+
+  function pasteClipboard(targetWorld = null) {
+    if (!clipboard || !clipboard.parts.length) {
+      setStatus("Clipboard kosong");
+      return;
+    }
+    pasteFromData(clipboard, 30, 30, targetWorld);
+    setStatus(`Ditempel: ${clipboard.parts.length} komponen`);
+  }
+
+  function duplicateSelection() {
+    if (selectedPartIds.size === 0) {
+      setStatus("Pilih komponen untuk di-Duplicate");
+      return;
+    }
+    const selParts = parts
+      .filter(p => selectedPartIds.has(p.id))
+      .map(p => JSON.parse(JSON.stringify(p)));
+    const selIds = new Set(selParts.map(p => p.id));
+    const selWires = connections
+      .filter(c => selIds.has(c[0].split(":")[0]) && selIds.has(c[1].split(":")[0]))
+      .map(c => JSON.parse(JSON.stringify(c)));
+    pasteFromData({ parts: selParts, connections: selWires }, 30, 30, null);
+    setStatus(`Duplikasi: ${selParts.length} komponen`);
+  }
+
+  function toggleLockSelection() {
+    if (selectedPartIds.size === 0) {
+      setStatus("Pilih komponen untuk Lock/Unlock");
+      return;
+    }
+    pushUndo();
+    const sel = parts.filter(p => selectedPartIds.has(p.id));
+    const anyUnlocked = sel.some(p => !p.locked);
+    sel.forEach(p => { p.locked = anyUnlocked; });
+    renderAllParts();
+    setStatus(anyUnlocked ? `${sel.length} komponen dikunci (Locked)` : `${sel.length} komponen dibuka kuncinya (Unlocked)`);
+  }
+
+  function buildExportSvgString() {
+    // Bangun SVG mandiri bersih untuk pilihan saat ini (atau seluruh rangkaian bila tidak ada pilihan)
+    const hasSel = selectedPartIds.size > 0 || selectedWireIdxs.size > 0;
+    const partNodes = Array.from(layerParts.children).filter(
+      n => !hasSel || selectedPartIds.has(n.getAttribute("data-id"))
+    );
+    const wireNodes = Array.from(layerWires.children).filter(
+      n => !hasSel || selectedWireIdxs.has(Number(n.getAttribute("data-idx")))
+    );
+    const boxes = [];
+    for (const n of [...partNodes, ...wireNodes]) {
+      try {
+        const b = n.getBBox();
+        if (b && b.width >= 0 && b.height >= 0) boxes.push(b);
+      } catch (_) {}
+    }
+    if (!boxes.length) return null;
+    const minX = Math.min(...boxes.map(b => b.x)) - 20;
+    const minY = Math.min(...boxes.map(b => b.y)) - 20;
+    const maxX = Math.max(...boxes.map(b => b.x + b.width)) + 20;
+    const maxY = Math.max(...boxes.map(b => b.y + b.height)) + 20;
+    const w = Math.max(40, Math.ceil(maxX - minX));
+    const h = Math.max(40, Math.ceil(maxY - minY));
+
+    const defsClone = svg.querySelector("defs") ? svg.querySelector("defs").outerHTML : "";
+    const wiresHtml = wireNodes.map(n => n.outerHTML).join("");
+    const partsHtml = partNodes.map(n => n.outerHTML).join("");
+    const styleTag = `<style>
+      .pin-label { font-family: Consolas, monospace; font-size: 9.5px; }
+      .wire-halo { fill: none; stroke: rgba(255,255,255,0.85); stroke-width: 4.6px; stroke-linecap: round; stroke-linejoin: round; }
+      .wire-path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+      .wire-hit, .wire-seg-hit-v, .wire-seg-hit-h, .wire-handle { display: none; }
+    </style>`;
+    const svgStr = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${minX} ${minY} ${w} ${h}">` +
+      styleTag + defsClone +
+      `<rect x="${minX}" y="${minY}" width="${w}" height="${h}" fill="#ffffff"/>` +
+      wiresHtml + partsHtml + `</svg>`;
+    return { svgStr, width: w, height: h };
+  }
+
+  async function copyTextFallback(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (_) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return ok;
+    }
+  }
+
+  async function copyAsSvg() {
+    const exp = buildExportSvgString();
+    if (!exp) { setStatus("Tidak ada objek untuk Copy as SVG"); return; }
+    const ok = await copyTextFallback(exp.svgStr);
+    setStatus(ok ? `SVG (${exp.width}x${exp.height}) disalin ke clipboard` : "Gagal menyalin SVG ke clipboard");
+  }
+
+  async function copyAsImage() {
+    const exp = buildExportSvgString();
+    if (!exp) { setStatus("Tidak ada objek untuk Copy as Image"); return; }
+    const scale = 2;
+    const img = new Image();
+    const svgBlob = new Blob([exp.svgStr], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(svgBlob);
+    img.onload = async () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = exp.width * scale;
+      canvas.height = exp.height * scale;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.scale(scale, scale);
+      ctx.drawImage(img, 0, 0);
+      URL.revokeObjectURL(url);
+      canvas.toBlob(async (pngBlob) => {
+        if (!pngBlob) return;
+        try {
+          if (navigator.clipboard && window.ClipboardItem) {
+            await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob })]);
+            setStatus(`Gambar PNG (${exp.width}x${exp.height}) disalin ke clipboard`);
+            return;
+          }
+        } catch (_) {}
+        // Fallback unduh PNG bila izin clipboard gambar dibatasi browser
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(pngBlob);
+        a.download = "rangkaian_esp32.png";
+        a.click();
+        setStatus("Gambar PNG diunduh (clipboard gambar dibatasi pada origin non-HTTPS)");
+      }, "image/png");
+    };
+    img.src = url;
+  }
+
+  /* ==================== Menu Klik Kanan ala Draw.io ==================== */
+
+  function closeContextMenu() {
+    ctxMenu.style.display = "none";
+  }
+
+  function openContextMenu(clientX, clientY) {
+    ctxWorldPos = clientToWorld(clientX, clientY);
+    const cnt = totalSelectedCount();
+    const hasParts = selectedPartIds.size > 0;
+    const hasAny = cnt > 0;
+    const hasClip = Boolean(clipboard && clipboard.parts && clipboard.parts.length);
+    const delLabel = cnt > 1 ? `Delete (${cnt})` : "Delete";
+
+    ctxMenu.innerHTML = "";
+    const addItem = (label, shortcut, onClick, opts = {}) => {
+      const div = document.createElement("div");
+      div.className = "ctx-item" + (opts.danger ? " danger" : "") + (opts.disabled ? " disabled" : "");
+      const sp1 = document.createElement("span");
+      sp1.textContent = label;
+      div.appendChild(sp1);
+      if (shortcut) {
+        const sp2 = document.createElement("span");
+        sp2.className = "ctx-key";
+        sp2.textContent = shortcut;
+        div.appendChild(sp2);
+      }
+      if (!opts.disabled) {
+        div.addEventListener("mousedown", (e) => e.stopPropagation());
+        div.addEventListener("click", (e) => {
+          e.stopPropagation();
+          closeContextMenu();
+          onClick();
+        });
+      }
+      ctxMenu.appendChild(div);
+    };
+    const addSep = () => {
+      const sep = document.createElement("div");
+      sep.className = "ctx-sep";
+      ctxMenu.appendChild(sep);
+    };
+
+    addItem(delLabel, "Del", deleteSelection, { danger: true, disabled: !hasAny });
+    addSep();
+    addItem("Cut", "Ctrl+X", cutSelection, { disabled: !hasParts });
+    addItem("Copy", "Ctrl+C", copySelection, { disabled: !hasParts });
+    if (hasClip) {
+      addItem("Paste", "Ctrl+V", () => pasteClipboard(ctxWorldPos), { disabled: false });
+    }
+    addItem("Copy as Image", "", copyAsImage, { disabled: parts.length === 0 });
+    addItem("Copy as SVG", "", copyAsSvg, { disabled: parts.length === 0 });
+    addItem("Duplicate", "Ctrl+D", duplicateSelection, { disabled: !hasParts });
+    addSep();
+    addItem("Lock/Unlock", "", toggleLockSelection, { disabled: !hasParts });
+
+    ctxMenu.style.display = "block";
+    const mw = ctxMenu.offsetWidth || 200;
+    const mh = ctxMenu.offsetHeight || 260;
+    const left = Math.min(clientX, window.innerWidth - mw - 8);
+    const top = Math.min(clientY, window.innerHeight - mh - 8);
+    ctxMenu.style.left = Math.max(6, left) + "px";
+    ctxMenu.style.top = Math.max(6, top) + "px";
+  }
+
+  function addComponent(compType) {
+    const spec = catalog[compType];
+    if (!spec) return;
+    pushUndo();
+    const base = compType.replace(/[^a-z0-9]/gi, "_");
+    let pid = `${base}_${idCounter++}`;
+    while (parts.some(p => p.id === pid)) pid = `${base}_${idCounter++}`;
+
+    // Letakkan di sekitar area terlihat kanvas
+    const rect = svg.getBoundingClientRect();
+    const cx = snap((rect.width * 0.45 - view.x) / view.scale + ((idCounter * 23) % 80));
+    const cy = snap((rect.height * 0.35 - view.y) / view.scale + ((idCounter * 19) % 80));
+
+    parts.push({
+      id: pid,
+      type: compType,
+      left: cx,
+      top: cy,
+      attrs: JSON.parse(JSON.stringify(spec.default_attrs || {})),
+    });
+    clearSelection();
+    selectedPartIds.add(pid);
+    renderAll();
+    setStatus(`Ditambahkan ${pid} (${spec.name})`);
+  }
+
+  /* ==================== Set Awal: ESP32 + Sensor-sensor (Tanpa Kabel) ==================== */
+
+  function loadStarterUnwired() {
+    cancelWiring();
+    closeContextMenu();
+    clearSelection();
+    parts = [
+      { id: "psu",      type: "psu-rail",        left: 40,  top: 40,  attrs: { v12: 12.0, v5: 5.0, v33: 3.3 } },
+      { id: "esp32",    type: "esp32-wroom-32e", left: 460, top: 120, attrs: { mcu: "ESP32-WROOM-32E-N8" } },
+
+      { id: "mq135",    type: "mq135",           left: 40,  top: 200, attrs: { rl_kohm: 7.87 } },
+      { id: "mq3b",     type: "mq3b",            left: 40,  top: 310, attrs: { rl_kohm: 7.87 } },
+      { id: "tgs2602",  type: "tgs2602",         left: 40,  top: 420, attrs: { rl_kohm: 7.87 } },
+      { id: "tgs2620",  type: "tgs2620",         left: 40,  top: 530, attrs: { rl_kohm: 7.87 } },
+
+      { id: "ads1",     type: "ads1115",         left: 240, top: 220, attrs: { address: "0x48" } },
+      { id: "ads2",     type: "ads1115",         left: 240, top: 430, attrs: { address: "0x49" } },
+
+      { id: "sht_hs",   type: "sht31",           left: 740, top: 50,  attrs: { address: "0x44", role: "headspace" } },
+      { id: "sht_cell", type: "sht31",           left: 900, top: 50,  attrs: { address: "0x45", role: "cell" } },
+      { id: "ds_milk",  type: "ds18b20",         left: 740, top: 190, attrs: { role: "milk",  index: 0, label: "DS_SUSU" } },
+      { id: "ds_plate", type: "ds18b20",         left: 740, top: 290, attrs: { role: "plate", index: 1, label: "DS_PELAT" } },
+      { id: "ds_cell",  type: "ds18b20",         left: 740, top: 390, attrs: { role: "cell",  index: 2, label: "DS_SEL" } },
+      { id: "lcd",      type: "lcd2004-i2c",     left: 740, top: 490, attrs: { address: "0x27" } },
+    ];
+    connections = [];
+    view = { x: 20, y: 15, scale: 0.95 };
+    lastSnapshot = null;
+    updateViewportTransform();
+    renderAll();
+    setStatus("Set awal dimuat: ESP32 & sensor-sensor siap disambungkan dengan mouse");
+    syncDiagramToSim();
+  }
+
+  /* ==================== Event Global Mouse & Keyboard ==================== */
+
+  // Cegah perilaku default tombol tengah browser (auto-scroll / paste Linux)
+  svg.addEventListener("auxclick", (e) => {
+    if (e.button === 1) e.preventDefault();
+  });
+
+  window.addEventListener("mousedown", (e) => {
+    if (!ctxMenu.contains(e.target)) closeContextMenu();
+  });
+
+  svg.addEventListener("mousedown", (e) => {
+    closeContextMenu();
+
+    // Tombol scroll tengah (button === 1) -> drag / pan kanvas dari mana saja!
+    if (e.button === 1) {
+      e.preventDefault();
+      panning = { startClientX: e.clientX, startClientY: e.clientY, origX: view.x, origY: view.y };
+      svg.style.cursor = "grabbing";
+      return;
+    }
+
+    if (wiringStart) {
+      if (e.button === 0) {
+        // Klik kiri di area kosong -> tambah waypoint belokan (snapped ke grid 10 px)
+        const wpos = clientToWorld(e.clientX, e.clientY);
+        const sx = snap(wpos.x), sy = snap(wpos.y);
+        wiringStart.waypoints.push([sx, sy]);
+        updateWirePreviewTo({ x: sx, y: sy });
+        setStatus(`Waypoint #${wiringStart.waypoints.length} ditaruh (${sx}, ${sy}) - Backspace = hapus belokan terakhir, Esc = batal`);
+      } else if (e.button === 2) {
+        cancelWiring();
+      }
+      return;
+    }
+
+    // Klik kiri pada area kosong -> mulai kotak seleksi (marquee select)
+    if (e.button === 0) {
+      const wpos = clientToWorld(e.clientX, e.clientY);
+      if (!e.shiftKey) {
+        clearSelection();
+        renderSelectionOnly();
+      }
+      marquee = {
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        startWorldX: wpos.x,
+        startWorldY: wpos.y,
+        additive: e.shiftKey,
+        active: false,
+      };
+    }
+  });
+
+  svg.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    if (wiringStart) {
+      cancelWiring();
+      return;
+    }
+    openContextMenu(e.clientX, e.clientY);
+  });
+
+  window.addEventListener("mousemove", (e) => {
+    if (panning) {
+      view.x = panning.origX + (e.clientX - panning.startClientX);
+      view.y = panning.origY + (e.clientY - panning.startClientY);
+      updateViewportTransform();
+      return;
+    }
+    if (marquee) {
+      const rect = svg.getBoundingClientRect();
+      const x1 = marquee.startClientX - rect.left;
+      const y1 = marquee.startClientY - rect.top;
+      const x2 = e.clientX - rect.left;
+      const y2 = e.clientY - rect.top;
+      if (!marquee.active && Math.hypot(x2 - x1, y2 - y1) > 4) {
+        marquee.active = true;
+        marqueeRect.style.display = "block";
+      }
+      if (marquee.active) {
+        const rx = Math.min(x1, x2), ry = Math.min(y1, y2);
+        const rw = Math.abs(x2 - x1), rh = Math.abs(y2 - y1);
+        marqueeRect.setAttribute("x", rx);
+        marqueeRect.setAttribute("y", ry);
+        marqueeRect.setAttribute("width", rw);
+        marqueeRect.setAttribute("height", rh);
+
+        const curW = clientToWorld(e.clientX, e.clientY);
+        const bx1 = Math.min(marquee.startWorldX, curW.x);
+        const by1 = Math.min(marquee.startWorldY, curW.y);
+        const bx2 = Math.max(marquee.startWorldX, curW.x);
+        const by2 = Math.max(marquee.startWorldY, curW.y);
+
+        if (!marquee.additive) clearSelection();
+        for (const p of parts) {
+          const spec = catalog[p.type];
+          if (!spec) continue;
+          const hit = !(p.left + spec.width < bx1 || p.left > bx2 || p.top + spec.height < by1 || p.top > by2);
+          if (hit) selectedPartIds.add(p.id);
+        }
+        connections.forEach((conn, idx) => {
+          const p1 = getPinWorldPos(conn[0]);
+          const p2 = getPinWorldPos(conn[1]);
+          if (!p1 || !p2) return;
+          const pts = getWirePoints(p1, p2, conn[3] || null);
+          const inside = pts.some(pt => pt.x >= bx1 && pt.x <= bx2 && pt.y >= by1 && pt.y <= by2);
+          if (inside) selectedWireIdxs.add(idx);
+        });
+        renderSelectionOnly();
+        setStatus(`Seleksi kotak: ${totalSelectedCount()} item terpilih`);
+      }
+      return;
+    }
+    if (draggingWireSeg) {
+      const wpos = clientToWorld(e.clientX, e.clientY);
+      const conn = connections[draggingWireSeg.connIdx];
+      if (conn) {
+        if (draggingWireSeg.isVertical) {
+          const nx = Math.round(wpos.x / 5) * 5;
+          if (draggingWireSeg.wps[draggingWireSeg.wpA][0] !== nx) {
+            draggingWireSeg.wps[draggingWireSeg.wpA][0] = nx;
+            draggingWireSeg.wps[draggingWireSeg.wpB][0] = nx;
+            draggingWireSeg.moved = true;
+          }
+        } else {
+          const ny = Math.round(wpos.y / 5) * 5;
+          if (draggingWireSeg.wps[draggingWireSeg.wpA][1] !== ny) {
+            draggingWireSeg.wps[draggingWireSeg.wpA][1] = ny;
+            draggingWireSeg.wps[draggingWireSeg.wpB][1] = ny;
+            draggingWireSeg.moved = true;
+          }
+        }
+        conn[3] = draggingWireSeg.wps.map(pt => [pt[0], pt[1]]);
+        renderAllWires();
+      }
+      return;
+    }
+    if (draggingParts) {
+      const wpos = clientToWorld(e.clientX, e.clientY);
+      const dx = snap(wpos.x - draggingParts.startMouseX);
+      const dy = snap(wpos.y - draggingParts.startMouseY);
+      if (dx !== 0 || dy !== 0) draggingParts.moved = true;
+
+      for (const it of draggingParts.items) {
+        it.part.left = it.origLeft + dx;
+        it.part.top = it.origTop + dy;
+        const g = layerParts.querySelector(`.part-group[data-id="${it.part.id}"]`);
+        if (g) g.setAttribute("transform", `translate(${it.part.left}, ${it.part.top})`);
+      }
+      // Geser waypoint kabel internal yang kedua ujungnya ikut dipindah
+      for (const iw of draggingParts.internalWires) {
+        iw.conn[3] = iw.origWps.map(pt => [pt[0] + dx, pt[1] + dy]);
+      }
+      // Auto-route ulang hanya kabel yang salah satu ujungnya saja ikut bergeser
+      for (const conn of connections) {
+        const aIn = draggingParts.movedIds.has(conn[0].split(":")[0]);
+        const bIn = draggingParts.movedIds.has(conn[1].split(":")[0]);
+        if (conn.length > 3 && (aIn !== bIn)) {
+          conn.length = 3;
+        }
+      }
+      renderAllWires();
+      return;
+    }
+    if (wiringStart) {
+      const p2 = clientToWorld(e.clientX, e.clientY);
+      updateWirePreviewTo({ x: Math.round(p2.x / 5) * 5, y: Math.round(p2.y / 5) * 5 });
+    }
+  });
+
+  window.addEventListener("mouseup", () => {
+    if (marquee) {
+      marqueeRect.style.display = "none";
+      if (marquee.active) {
+        setStatus(`Terpilih: ${totalSelectedCount()} item (klik kanan untuk menu, Del untuk hapus)`);
+      }
+      marquee = null;
+    }
+    if (draggingWireSeg) {
+      if (draggingWireSeg.moved && draggingWireSeg.preState) {
+        pushUndo(draggingWireSeg.preState);
+        setStatus("Posisi jalur kabel disesuaikan (Ctrl+Z untuk Undo)");
+      }
+      draggingWireSeg = null;
+    }
+    if (draggingParts) {
+      if (draggingParts.moved && draggingParts.preState) {
+        pushUndo(draggingParts.preState);
+      }
+      layerParts.querySelectorAll(".part-group.dragging").forEach(g => g.classList.remove("dragging"));
+      draggingParts = null;
+    }
+    if (panning) {
+      panning = null;
+      svg.style.cursor = "default";
+    }
+  });
+
+  svg.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.08 : 0.92;
+    const newScale = Math.max(0.35, Math.min(2.2, view.scale * factor));
+    const rect = svg.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    view.x = mx - (mx - view.x) * (newScale / view.scale);
+    view.y = my - (my - view.y) * (newScale / view.scale);
+    view.scale = newScale;
+    updateViewportTransform();
+  }, { passive: false });
+
+  window.addEventListener("keydown", (e) => {
+    const tag = document.activeElement ? document.activeElement.tagName : "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    const mod = e.ctrlKey || e.metaKey;
+    const k = e.key.toLowerCase();
+    if (mod && k === "z" && !e.shiftKey) {
+      e.preventDefault();
+      undo();
+      return;
+    }
+    if ((mod && k === "y") || (mod && e.shiftKey && k === "z")) {
+      e.preventDefault();
+      redo();
+      return;
+    }
+    if (mod && k === "c") { e.preventDefault(); copySelection(); return; }
+    if (mod && k === "x") { e.preventDefault(); cutSelection(); return; }
+    if (mod && k === "v") { e.preventDefault(); pasteClipboard(); return; }
+    if (mod && k === "d") { e.preventDefault(); duplicateSelection(); return; }
+    if (mod && k === "a") {
+      e.preventDefault();
+      parts.forEach(p => selectedPartIds.add(p.id));
+      connections.forEach((_, i) => selectedWireIdxs.add(i));
+      renderSelectionOnly();
+      setStatus(`Semua terpilih: ${totalSelectedCount()} item`);
+      return;
+    }
+    if (e.key === "Escape") {
+      cancelWiring();
+      closeContextMenu();
+    } else if (e.key === "Backspace" && wiringStart) {
+      e.preventDefault();
+      if (wiringStart.waypoints.length > 0) {
+        wiringStart.waypoints.pop();
+        renderPreviewDots();
+        setStatus(`Waypoint terakhir dibatalkan (sisa: ${wiringStart.waypoints.length})`);
+      } else {
+        cancelWiring();
+      }
+    } else if (e.key === "Delete" || e.key === "Backspace") {
+      if (totalSelectedCount() > 0) deleteSelection();
+    }
+  });
+
+  /* ==================== Serial Monitor & Kontrol Simulasi ==================== */
+
+  function currentDiagram() {
+    return { version: 1, name: "Diagram Kanvas", parts, connections };
+  }
+
+  function updateStatusBarPosition() {
+    if (serialDrawer.classList.contains("hidden")) {
+      statusBar.style.bottom = "10px";
+    } else {
+      statusBar.style.bottom = (serialDrawer.offsetHeight + 10) + "px";
+    }
+  }
+
+  function appendSerialLines(lines) {
+    if (!lines || !lines.length) return;
+    const atBottom = (serialLog.scrollHeight - serialLog.scrollTop - serialLog.clientHeight) < 30;
+    for (const item of lines) {
+      const div = document.createElement("div");
+      div.className = "slog-line slog-" + (item.level || "INFO");
+      div.textContent = item.text;
+      serialLog.appendChild(div);
+    }
+    while (serialLog.childElementCount > 450) {
+      serialLog.removeChild(serialLog.firstChild);
+    }
+    if (atBottom) serialLog.scrollTop = serialLog.scrollHeight;
+  }
+
+  function applySimResponse(data) {
+    if (!data) return;
+    if (typeof data.cursor === "number") serialCursor = Math.max(serialCursor, data.cursor);
+    if (data.lines) appendSerialLines(data.lines);
+    if (data.snapshot) {
+      lastSnapshot = data.snapshot;
+      const fw = data.snapshot.firmware;
+      if (fw) {
+        serialStateBadge.textContent = `${fw.state} | t=${data.snapshot.sim_time_s}s`;
+      }
+      syncEnvFromSnapshot(data.snapshot);
+      renderAllParts();
+    }
+  }
+
+  async function postSim(url, extra = {}) {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ diagram: currentDiagram(), cursor: serialCursor, ...extra }),
+    });
+    const data = await res.json();
+    applySimResponse(data);
+    return data;
+  }
+
+  async function syncDiagramToSim() {
+    try {
+      await postSim("/api/sim/sync");
+    } catch (_) {}
+  }
+
+  async function rebootSim() {
+    serialDrawer.classList.remove("hidden");
+    updateStatusBarPosition();
+    await postSim("/api/sim/reset");
+  }
+
+  function stopSimLoop() {
+    simRunning = false;
+    if (simTimer) { clearInterval(simTimer); simTimer = null; }
+    btnRun.innerHTML = "&#9654; Jalankan";
+    btnRun.classList.remove("active");
+    serialDot.classList.remove("running");
+  }
+
+  async function startSimLoop() {
+    if (simRunning) return;
+    serialDrawer.classList.remove("hidden");
+    updateStatusBarPosition();
+    simRunning = true;
+    btnRun.innerHTML = "&#9208; Jeda";
+    btnRun.classList.add("active");
+    serialDot.classList.add("running");
+
+    await postSim("/api/sim/reset");
+    simTimer = setInterval(async () => {
+      if (!simRunning || simBusy) return;
+      simBusy = true;
+      try {
+        await postSim("/api/sim/step", { seconds: 1 });
+      } catch (_) {
+      } finally {
+        simBusy = false;
+      }
+    }, 1000);
+  }
+
+  async function sendSerialCommand(text) {
+    const clean = (text || "").trim();
+    if (!clean) return;
+    cmdHistory.push(clean);
+    cmdHistIdx = cmdHistory.length;
+    serialCmd.value = "";
+    serialDrawer.classList.remove("hidden");
+    updateStatusBarPosition();
+    await postSim("/api/sim/command", { command: clean });
+    serialLog.scrollTop = serialLog.scrollHeight;
+  }
+
+  btnRun.addEventListener("click", () => {
+    if (simRunning) stopSimLoop();
+    else startSimLoop();
+  });
+  document.getElementById("btn-reboot").addEventListener("click", rebootSim);
+  document.getElementById("btn-serial-toggle").addEventListener("click", () => {
+    serialDrawer.classList.toggle("hidden");
+    updateStatusBarPosition();
+  });
+  document.getElementById("btn-serial-close").addEventListener("click", () => {
+    serialDrawer.classList.add("hidden");
+    updateStatusBarPosition();
+  });
+  document.getElementById("btn-serial-clear").addEventListener("click", () => {
+    serialLog.innerHTML = "";
+  });
+  document.getElementById("btn-serial-step").addEventListener("click", () => postSim("/api/sim/step", { seconds: 1 }));
+  document.getElementById("btn-serial-status").addEventListener("click", () => sendSerialCommand("status"));
+  document.getElementById("serial-send").addEventListener("click", () => sendSerialCommand(serialCmd.value));
+  serialCmd.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      sendSerialCommand(serialCmd.value);
+    } else if (e.key === "ArrowUp" && cmdHistory.length > 0) {
+      e.preventDefault();
+      cmdHistIdx = Math.max(0, cmdHistIdx - 1);
+      serialCmd.value = cmdHistory[cmdHistIdx] || "";
+    } else if (e.key === "ArrowDown" && cmdHistory.length > 0) {
+      e.preventDefault();
+      cmdHistIdx = Math.min(cmdHistory.length, cmdHistIdx + 1);
+      serialCmd.value = cmdHistory[cmdHistIdx] || "";
+    }
+  });
+
+  // Resizer tinggi Serial Monitor dengan drag mouse
+  let resizingSerial = false;
+  document.getElementById("serial-resizer").addEventListener("mousedown", (e) => {
+    resizingSerial = true;
+    e.preventDefault();
+  });
+  window.addEventListener("mousemove", (e) => {
+    if (!resizingSerial) return;
+    const h = Math.max(120, Math.min(window.innerHeight - 120, window.innerHeight - e.clientY));
+    serialDrawer.style.height = h + "px";
+    updateStatusBarPosition();
+  });
+  window.addEventListener("mouseup", () => { resizingSerial = false; });
+
+  /* ==================== Tombol Toolbar ==================== */
+
+  function initColorSwatches() {
+    const box = document.getElementById("wire-colors");
+    WIRE_PALETTE.forEach(item => {
+      const sw = document.createElement("div");
+      sw.className = "swatch" + (item.color === activeColor ? " active" : "");
+      sw.style.background = item.color;
+      sw.title = item.name;
+      sw.addEventListener("click", () => {
+        activeColor = item.color;
+        box.querySelectorAll(".swatch").forEach(x => x.classList.remove("active"));
+        sw.classList.add("active");
+        if (wiringStart) wirePreview.setAttribute("stroke", activeColor);
+      });
+      box.appendChild(sw);
+    });
+  }
+
+  function closeCompMenu() {
+    compMenu.style.display = "none";
+  }
+
+  btnAddMenu.addEventListener("mousedown", (e) => e.stopPropagation());
+  btnAddMenu.addEventListener("click", (e) => {
+    e.stopPropagation();
+    closeContextMenu();
+    closeTestingMenu();
+    if (compMenu.style.display === "block") {
+      closeCompMenu();
+      return;
+    }
+    const rect = btnAddMenu.getBoundingClientRect();
+    compMenu.style.left = rect.left + "px";
+    compMenu.style.top = (rect.bottom + 4) + "px";
+    compMenu.style.display = "block";
+  });
+  window.addEventListener("mousedown", (e) => {
+    if (!compMenu.contains(e.target) && e.target !== btnAddMenu) closeCompMenu();
+  });
+  document.getElementById("btn-starter").addEventListener("click", () => {
+    pushUndo();
+    loadStarterUnwired();
+  });
+  document.getElementById("btn-clear").addEventListener("click", () => {
+    pushUndo();
+    cancelWiring();
+    closeContextMenu();
+    parts = [];
+    connections = [];
+    clearSelection();
+    lastSnapshot = null;
+    renderAll();
+    setStatus("Kanvas dikosongkan - gunakan '+ Tambah' untuk menempatkan komponen");
+    syncDiagramToSim();
+  });
+  document.getElementById("btn-preset").addEventListener("click", async () => {
+    pushUndo();
+    if (activeMode !== "main") {
+      await selectSimMode("main");
+    }
+    const res = await fetch("/api/preset/full");
+    const data = await res.json();
+    cancelWiring();
+    parts = data.parts || [];
+    connections = data.connections || [];
+    view = { x: 14, y: 10, scale: 0.66 };
+    updateViewportTransform();
+    renderAll();
+    setStatus("Preset rangkaian lengkap E-Nose 4 Kanal dimuat (0 tabrakan kabel-komponen)");
+    syncDiagramToSim();
+  });
+  document.getElementById("btn-power-mode").addEventListener("click", (e) => {
+    const order = ["full", "dim", "hide"];
+    const labels = { full: "Daya: Penuh", dim: "Daya: Redup", hide: "Daya: Sembunyi" };
+    powerWireMode = order[(order.indexOf(powerWireMode) + 1) % order.length];
+    e.target.textContent = labels[powerWireMode];
+    renderAllWires();
+  });
+  document.getElementById("btn-reset-view").addEventListener("click", () => {
+    view = { x: 20, y: 15, scale: 0.95 };
+    updateViewportTransform();
+  });
+  document.getElementById("btn-export").addEventListener("click", () => {
+    const payload = { version: 1, name: "Diagram Rangkaian ESP32", parts, connections };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "diagram.json";
+    a.click();
+    setStatus("diagram.json diunduh");
+  });
+  document.getElementById("btn-import").addEventListener("click", () => {
+    document.getElementById("file-import").click();
+  });
+  document.getElementById("file-import").addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        pushUndo();
+        const data = JSON.parse(reader.result);
+        parts = data.parts || [];
+        connections = data.connections || [];
+        renderAll();
+        setStatus(`Berhasil memuat ${file.name}`);
+        syncDiagramToSim();
+      } catch (err) {
+        alert("File JSON tidak valid: " + err.message);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  });
+
+  const testingMenu = document.getElementById("testing-menu");
+  const btnTestingTab = document.getElementById("btn-testing-tab");
+  let activeMode = "main";
+  let availableTests = [];
+
+  function closeTestingMenu() {
+    testingMenu.style.display = "none";
+  }
+
+  function updateTestingTabUI() {
+    if (activeMode === "main") {
+      btnTestingTab.innerHTML = "Testing &#9662;";
+      btnTestingTab.classList.remove("in-test");
+    } else {
+      const t = availableTests.find(x => x.mode === activeMode);
+      const shortName = t ? t.id.toUpperCase() : activeMode;
+      btnTestingTab.innerHTML = `Testing: ${shortName} &#9662;`;
+      btnTestingTab.classList.add("in-test");
+    }
+  }
+
+  async function selectSimMode(mode) {
+    closeTestingMenu();
+    stopSimLoop();
+    const res = await fetch("/api/sim/mode", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode, diagram: currentDiagram(), cursor: serialCursor }),
+    });
+    const data = await res.json();
+    activeMode = data.mode || mode;
+    updateTestingTabUI();
+
+    if (data.diagram) {
+      pushUndo();
+      cancelWiring();
+      clearSelection();
+      parts = data.diagram.parts || [];
+      connections = data.diagram.connections || [];
+      if (activeMode === "testing/mq135") {
+        const availW = Math.max(500, window.innerWidth - 315);
+        const fitScale = Math.min(0.92, Math.max(0.62, availW / 890));
+        view = { x: 310 - 300 * fitScale, y: 18, scale: fitScale };
+      } else {
+        view = { x: 40, y: 20, scale: 1.0 };
+      }
+      updateViewportTransform();
+      renderAll();
+    }
+    serialDrawer.classList.remove("hidden");
+    updateStatusBarPosition();
+    if (activeMode !== "main" && activeMode !== "testing/blink") {
+      envPanel.classList.remove("collapsed");
+      updateEnvChevron();
+    }
+    applySimResponse(data);
+    setStatus(
+      activeMode === "main"
+        ? "Kembali ke Firmware Utama (E-Nose 4 Kanal)"
+        : `Mode ${data.mode_name || activeMode} dimuat - klik 'Jalankan' untuk mulai uji!`
+    );
+  }
+
+  function renderTestingMenu() {
+    testingMenu.innerHTML = "";
+    const hd = document.createElement("div");
+    hd.className = "tmenu-head";
+    hd.textContent = "Pilih Modul Testing";
+    testingMenu.appendChild(hd);
+
+    for (const t of availableTests) {
+      const item = document.createElement("div");
+      item.className = "tmenu-item" + (activeMode === t.mode ? " active" : "");
+      item.innerHTML = `<span class="tname">${t.name}</span><span class="tdesc">${t.description}</span>`;
+      item.addEventListener("mousedown", (e) => e.stopPropagation());
+      item.addEventListener("click", (e) => {
+        e.stopPropagation();
+        selectSimMode(t.mode);
+      });
+      testingMenu.appendChild(item);
+    }
+
+    const sep = document.createElement("div");
+    sep.className = "ctx-sep";
+    testingMenu.appendChild(sep);
+
+    const mainItem = document.createElement("div");
+    mainItem.className = "tmenu-item" + (activeMode === "main" ? " active" : "");
+    mainItem.innerHTML = `<span class="tname">Firmware Utama (E-Nose 4 Kanal)</span><span class="tdesc">Kembali ke firmware 7-state &amp; 4 sensor gas</span>`;
+    mainItem.addEventListener("mousedown", (e) => e.stopPropagation());
+    mainItem.addEventListener("click", (e) => {
+      e.stopPropagation();
+      selectSimMode("main");
+    });
+    testingMenu.appendChild(mainItem);
+  }
+
+  btnTestingTab.addEventListener("mousedown", (e) => e.stopPropagation());
+  btnTestingTab.addEventListener("click", (e) => {
+    e.stopPropagation();
+    closeContextMenu();
+    if (testingMenu.style.display === "block") {
+      closeTestingMenu();
+      return;
+    }
+    renderTestingMenu();
+    const rect = btnTestingTab.getBoundingClientRect();
+    testingMenu.style.left = rect.left + "px";
+    testingMenu.style.top = (rect.bottom + 4) + "px";
+    testingMenu.style.display = "block";
+  });
+
+  window.addEventListener("mousedown", (e) => {
+    if (!testingMenu.contains(e.target) && e.target !== btnTestingTab) closeTestingMenu();
+  });
+
+  /* ==================== Panel Konfigurasi Lingkungan ==================== */
+
+  const ENV_GAS_SPECS = [
+    { key: "nh3",     label: "NH3",     tag: "MQ135 · TGS2602", min: 0, max: 100, step: 0.5 },
+    { key: "ethanol", label: "Etanol",  tag: "MQ-3B · TGS2620", min: 0, max: 500, step: 1   },
+    { key: "h2s",     label: "H2S",     tag: "TGS2602",         min: 0, max: 10,  step: 0.05 },
+    { key: "voc",     label: "VOC",     tag: "TGS2602 · 2620",  min: 0, max: 100, step: 0.5 },
+    { key: "toluene", label: "Toluena", tag: "MQ135 · TGS2602", min: 0, max: 100, step: 0.5 },
+  ];
+  const ENV_TH_SPECS = [
+    { key: "t_ambient_c", label: "Suhu Ruang", unit: "°C", min: 10, max: 45, step: 0.5 },
+    { key: "t_milk_c",    label: "Suhu Susu",  unit: "°C", min: 10, max: 45, step: 0.5 },
+    { key: "rh_pct",      label: "Kelembapan", unit: "%",  min: 20, max: 95, step: 1   },
+  ];
+  const ENV_PRESETS = {
+    bersih:   { nh3: 0,    h2s: 0,    ethanol: 0,   toluene: 0,    voc: 0    },
+    baik:     { nh3: 1.2,  h2s: 0.05, ethanol: 8,   toluene: 0.5,  voc: 1.5  },
+    marjinal: { nh3: 8.0,  h2s: 0.35, ethanol: 48,  toluene: 3.5,  voc: 8.0  },
+    buruk:    { nh3: 28.0, h2s: 1.50, ethanol: 190, toluene: 12.0, voc: 26.0 },
+  };
+
+  const envPanel   = document.getElementById("env-panel");
+  const envPill    = document.getElementById("env-pill");
+  const envChevron = document.getElementById("env-chevron");
+  const envLive    = document.getElementById("env-live");
+  const envGasCtrls = {};
+  const envThCtrls  = {};
+  let envState = {
+    gas_mode: "pneumatic",
+    preset: "baik",
+    gas_ppm: { ...ENV_PRESETS.baik },
+    t_ambient_c: 21.0,
+    t_milk_c: 22.0,
+    rh_pct: 54.0,
+    lid_closed: true,
+    manual_thermal_trip: false,
+    web_online: true,
+  };
+  let envSendTimer = null;
+  let envUserEditing = false;
+
+  function updateEnvChevron() {
+    envChevron.innerHTML = envPanel.classList.contains("collapsed") ? "&#9662;" : "&#9652;";
+  }
+
+  function scheduleEnvPush(immediate = false) {
+    if (envSendTimer) clearTimeout(envSendTimer);
+    const run = async () => {
+      try {
+        const res = await fetch("/api/sim/env", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ env: envState, cursor: serialCursor }),
+        });
+        const data = await res.json();
+        if (data && data.snapshot) {
+          lastSnapshot = data.snapshot;
+          updateEnvLiveReadout(data.snapshot);
+        }
+      } catch (_) {}
+    };
+    if (immediate) run();
+    else envSendTimer = setTimeout(run, 80);
+  }
+
+  function renderEnvControls() {
+    document.getElementById("env-mode-pneumatic").classList.toggle("active", envState.gas_mode === "pneumatic");
+    document.getElementById("env-mode-direct").classList.toggle("active", envState.gas_mode === "direct");
+
+    document.querySelectorAll("#env-presets button").forEach(b => {
+      b.classList.toggle("active", b.dataset.preset === envState.preset);
+    });
+
+    for (const sp of ENV_GAS_SPECS) {
+      const val = Number(envState.gas_ppm[sp.key] ?? 0);
+      const ctrl = envGasCtrls[sp.key];
+      if (ctrl) {
+        ctrl.slider.value = String(Math.min(sp.max, Math.max(sp.min, val)));
+        if (document.activeElement !== ctrl.num) ctrl.num.value = String(val);
+      }
+    }
+    for (const sp of ENV_TH_SPECS) {
+      const val = Number(envState[sp.key] ?? sp.min);
+      const ctrl = envThCtrls[sp.key];
+      if (ctrl) {
+        ctrl.slider.value = String(Math.min(sp.max, Math.max(sp.min, val)));
+        if (document.activeElement !== ctrl.num) ctrl.num.value = String(val);
+      }
+    }
+
+    const swLid = document.getElementById("env-sw-lid");
+    swLid.textContent = envState.lid_closed ? "Tutup: OK" : "Tutup: Buka";
+    swLid.className = "env-sw " + (envState.lid_closed ? "ok" : "warn");
+
+    const swTrip = document.getElementById("env-sw-trip");
+    swTrip.textContent = envState.manual_thermal_trip ? "F5: TRIP" : "F5: Aman";
+    swTrip.className = "env-sw " + (envState.manual_thermal_trip ? "warn" : "ok");
+
+    const swWeb = document.getElementById("env-sw-web");
+    swWeb.textContent = envState.web_online ? "Web: On" : "Web: Off";
+    swWeb.className = "env-sw " + (envState.web_online ? "ok" : "warn");
+
+    const modeLbl = envState.gas_mode === "direct" ? "Langsung" : "Pneumatik";
+    const presetLbl = envState.preset.charAt(0).toUpperCase() + envState.preset.slice(1);
+    envPill.textContent = envState.gas_mode === "direct"
+      ? `${modeLbl} · NH3 ${Number(envState.gas_ppm.nh3 || 0).toFixed(1)}`
+      : `${modeLbl} · ${presetLbl}`;
+  }
+
+  function updateEnvLiveReadout(snap) {
+    if (!snap || !snap.plant) return;
+    const p = snap.plant;
+    const g = p.gas_chamber_ppm || {};
+    envLive.textContent =
+      `Sel aktual: NH3=${Number(g.nh3 || 0).toFixed(1)} | EtOH=${Number(g.ethanol || 0).toFixed(1)} | H2S=${Number(g.h2s || 0).toFixed(2)} ppm\n` +
+      `T_sel=${Number(p.t_cell_c || 0).toFixed(1)}°C | T_susu=${Number(p.t_milk_c || 0).toFixed(1)}°C | RH=${Number(p.rh_cell_pct || 0).toFixed(0)}%`;
+  }
+
+  function syncEnvFromSnapshot(snap) {
+    if (!snap || !snap.plant) return;
+    updateEnvLiveReadout(snap);
+    if (envUserEditing) return;
+    const e = snap.plant.env;
+    if (e) {
+      envState = {
+        gas_mode: e.gas_mode || "pneumatic",
+        preset: e.preset || "baik",
+        gas_ppm: { ...(e.gas_ppm || ENV_PRESETS.baik) },
+        t_ambient_c: Number(e.t_ambient_c ?? 21.0),
+        t_milk_c: Number(e.t_milk_c ?? 22.0),
+        rh_pct: Number(e.rh_pct ?? 54.0),
+        lid_closed: Boolean(e.lid_closed),
+        manual_thermal_trip: Boolean(e.manual_thermal_trip),
+        web_online: snap.web_online !== false,
+      };
+      renderEnvControls();
+    }
+  }
+
+  function initEnvPanel() {
+    envPanel.addEventListener("mousedown", (e) => e.stopPropagation());
+    envPanel.addEventListener("wheel", (e) => e.stopPropagation());
+
+    document.getElementById("env-head").addEventListener("click", () => {
+      envPanel.classList.toggle("collapsed");
+      updateEnvChevron();
+    });
+
+    document.getElementById("env-mode-pneumatic").addEventListener("click", () => {
+      envState.gas_mode = "pneumatic";
+      renderEnvControls();
+      scheduleEnvPush(true);
+    });
+    document.getElementById("env-mode-direct").addEventListener("click", () => {
+      envState.gas_mode = "direct";
+      renderEnvControls();
+      scheduleEnvPush(true);
+    });
+
+    document.querySelectorAll("#env-presets button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const pr = btn.dataset.preset;
+        envState.preset = pr;
+        if (ENV_PRESETS[pr]) {
+          envState.gas_ppm = { ...ENV_PRESETS[pr] };
+        }
+        renderEnvControls();
+        scheduleEnvPush(true);
+      });
+    });
+
+    const gasBox = document.getElementById("env-gas-list");
+    for (const sp of ENV_GAS_SPECS) {
+      const row = document.createElement("div");
+      row.className = "env-row";
+      row.innerHTML =
+        `<div class="env-row-top">` +
+          `<span class="env-lbl">${sp.label}<span class="env-tag">${sp.tag}</span></span>` +
+          `<input type="number" class="env-num" min="${sp.min}" max="${sp.max * 2}" step="${sp.step}" />` +
+        `</div>` +
+        `<input type="range" class="env-slider" min="${sp.min}" max="${sp.max}" step="${sp.step}" />`;
+      const num = row.querySelector(".env-num");
+      const slider = row.querySelector(".env-slider");
+      const onChange = (rawVal) => {
+        const v = Math.max(0, Math.min(1000, Number(rawVal) || 0));
+        envState.gas_ppm[sp.key] = v;
+        envState.preset = "kustom";
+        renderEnvControls();
+        scheduleEnvPush(false);
+      };
+      slider.addEventListener("pointerdown", () => { envUserEditing = true; });
+      window.addEventListener("pointerup", () => { envUserEditing = false; });
+      slider.addEventListener("input", () => onChange(slider.value));
+      num.addEventListener("change", () => onChange(num.value));
+      gasBox.appendChild(row);
+      envGasCtrls[sp.key] = { slider, num };
+    }
+
+    const thBox = document.getElementById("env-th-list");
+    for (const sp of ENV_TH_SPECS) {
+      const row = document.createElement("div");
+      row.className = "env-row";
+      row.innerHTML =
+        `<div class="env-row-top">` +
+          `<span class="env-lbl">${sp.label} (${sp.unit})</span>` +
+          `<input type="number" class="env-num" min="${sp.min}" max="${sp.max}" step="${sp.step}" />` +
+        `</div>` +
+        `<input type="range" class="env-slider" min="${sp.min}" max="${sp.max}" step="${sp.step}" />`;
+      const num = row.querySelector(".env-num");
+      const slider = row.querySelector(".env-slider");
+      const onChange = (rawVal) => {
+        const v = Math.max(sp.min, Math.min(sp.max, Number(rawVal) || sp.min));
+        envState[sp.key] = v;
+        renderEnvControls();
+        scheduleEnvPush(false);
+      };
+      slider.addEventListener("pointerdown", () => { envUserEditing = true; });
+      slider.addEventListener("input", () => onChange(slider.value));
+      num.addEventListener("change", () => onChange(num.value));
+      thBox.appendChild(row);
+      envThCtrls[sp.key] = { slider, num };
+    }
+
+    document.getElementById("env-sw-lid").addEventListener("click", () => {
+      envState.lid_closed = !envState.lid_closed;
+      renderEnvControls();
+      scheduleEnvPush(true);
+    });
+    document.getElementById("env-sw-trip").addEventListener("click", () => {
+      envState.manual_thermal_trip = !envState.manual_thermal_trip;
+      renderEnvControls();
+      scheduleEnvPush(true);
+    });
+    document.getElementById("env-sw-web").addEventListener("click", () => {
+      envState.web_online = !envState.web_online;
+      renderEnvControls();
+      scheduleEnvPush(true);
+    });
+
+    renderEnvControls();
+    updateEnvChevron();
+  }
+
+  /* ==================== Inisialisasi ==================== */
+
+  async function boot() {
+    initColorSwatches();
+    initEnvPanel();
+    const res = await fetch("/api/catalog");
+    const data = await res.json();
+    catalog = data.catalog;
+
+    // Muat daftar modul testing otomatis dari folder testing/
+    try {
+      const tres = await fetch("/api/testing/list");
+      const tdata = await tres.json();
+      availableTests = tdata.tests || [];
+      activeMode = tdata.active_mode || "main";
+      updateTestingTabUI();
+    } catch (_) {}
+
+    // Isi menu popover katalog komponen dikelompokkan rapi per kategori
+    compMenu.innerHTML = "";
+    const byCat = {};
+    for (const item of data.list) {
+      (byCat[item.category] = byCat[item.category] || []).push(item);
+    }
+    for (const [cat, items] of Object.entries(byCat)) {
+      const hd = document.createElement("div");
+      hd.className = "cmenu-cat";
+      hd.textContent = cat;
+      compMenu.appendChild(hd);
+      for (const it of items) {
+        const row = document.createElement("div");
+        row.className = "cmenu-item";
+        row.textContent = it.name;
+        row.addEventListener("mousedown", (e) => e.stopPropagation());
+        row.addEventListener("click", (e) => {
+          e.stopPropagation();
+          closeCompMenu();
+          addComponent(it.type);
+        });
+        compMenu.appendChild(row);
+      }
+    }
+
+    loadStarterUnwired();
+    updateStatusBarPosition();
+    // Muat pesan pembuka Serial Monitor dari server
+    try {
+      const lres = await fetch("/api/sim/logs");
+      const ldata = await lres.json();
+      applySimResponse(ldata);
+    } catch (_) {}
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>

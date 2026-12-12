@@ -1,0 +1,19 @@
+# Build artifacts (C/C++ shared libraries & object files)
+*.o
+*.so
+*.a
+*.out
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Editor & OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*~

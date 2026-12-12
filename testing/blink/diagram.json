@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "name": "Testing: Blink LED (GPIO2 & GPIO13)",
+  "parts": [
+    {
+      "id": "esp32",
+      "type": "esp32-wroom-32e",
+      "left": 380,
+      "top": 110,
+      "attrs": {"mcu": "ESP32-WROOM-32E-N8"}
+    },
+    {
+      "id": "led_blink",
+      "type": "led",
+      "left": 210,
+      "top": 360,
+      "attrs": {"color": "green", "label": "LED_G13"}
+    }
+  ],
+  "connections": [
+    ["led_blink:A", "esp32:GPIO13", "#16a34a", [[192, 378], [192, 336], [344, 336], [344, 380]]],
+    ["led_blink:C", "esp32:GND1",   "#1f2937", [[192, 398], [192, 430], [344, 430], [344, 400]]]
+  ]
+}

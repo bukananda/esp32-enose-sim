@@ -1,0 +1,6 @@
+{
+  "id": "blink",
+  "name": "Blink LED (Arduino-ESP32 - blink.ino)",
+  "description": "Sketsa ringkas setup()/loop() + pinMode/digitalWrite/delay di atas ESP-IDF & aturan WROOM-32.",
+  "lib": "libblink_fw.so"
+}
