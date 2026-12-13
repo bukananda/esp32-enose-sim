@@ -99,6 +99,14 @@ class Esp32Simulator:
         self._lib.fw_loop_1s.restype = None
         self._lib.fw_get_status_json.argtypes = [ctypes.c_char_p, ctypes.c_int]
         self._lib.fw_get_status_json.restype = ctypes.c_int
+        self._fw_serial_feed = getattr(self._lib, "fw_serial_feed", None)
+        if self._fw_serial_feed is not None:
+            self._fw_serial_feed.argtypes = [ctypes.c_char_p]
+            self._fw_serial_feed.restype = None
+        self._fw_process_serial_now = getattr(self._lib, "fw_process_serial_now", None)
+        if self._fw_process_serial_now is not None:
+            self._fw_process_serial_now.argtypes = []
+            self._fw_process_serial_now.restype = None
 
         self._callbacks = self._build_callbacks()
         self._lib.hal_sim_bind(ctypes.byref(self._callbacks))
@@ -252,6 +260,16 @@ class Esp32Simulator:
         self.netlist.reset_displays()
         self.plant.reset(milk_class=milk_class, t_milk_start_c=t_milk_start_c)
         self._lib.fw_setup()
+
+    def send_serial(self, line: str, process_now: bool = False) -> bool:
+        """Mengirim satu baris perintah ke buffer RX UART0 (Serial.available/read)."""
+        if self._fw_serial_feed is None:
+            return False
+        payload = line if line.endswith("\n") else (line + "\n")
+        self._fw_serial_feed(payload.encode("utf-8"))
+        if process_now and self._fw_process_serial_now is not None:
+            self._fw_process_serial_now()
+        return True
 
     def press_button(self, label_or_id: str):
         """Menekan satu tombol fisik selama 1 siklus lalu melepaskannya (edge 1->0->1)."""

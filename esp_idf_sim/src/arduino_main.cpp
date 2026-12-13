@@ -54,6 +54,10 @@ bool ledcWrite(uint8_t pin, uint32_t duty) {
     return true;
 }
 
+extern "C" void fw_serial_feed(const char *data) {
+    Serial.feed_rx_(data);
+}
+
 extern "C" void app_main(void) {
     reset_ledc_map();
     setup();

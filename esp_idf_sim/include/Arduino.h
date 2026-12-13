@@ -115,7 +115,44 @@ public:
         baud_ = baud;
         buf_len_ = 0;
         buf_[0] = '\0';
+        clear_rx_();
         esp_log_write_sim(ESP_LOG_INFO, "SERIAL", "UART0 aktif pada %lu baud", baud_);
+    }
+
+    int available() const {
+        return (int)((rx_head_ + RX_CAP - rx_tail_) % RX_CAP);
+    }
+
+    int read() {
+        if (rx_head_ == rx_tail_) return -1;
+        uint8_t b = (uint8_t)rx_buf_[rx_tail_];
+        rx_tail_ = (rx_tail_ + 1) % RX_CAP;
+        return (int)b;
+    }
+
+    String readStringUntil(char terminator) {
+        std::string out;
+        while (available() > 0) {
+            int ch = read();
+            if (ch < 0 || (char)ch == terminator) break;
+            if ((char)ch != '\r') out.push_back((char)ch);
+        }
+        return String(out);
+    }
+
+    void clear_rx_() {
+        rx_head_ = 0;
+        rx_tail_ = 0;
+    }
+
+    void feed_rx_(const char *s) {
+        if (!s) return;
+        for (size_t i = 0; s[i] != '\0'; i++) {
+            size_t next = (rx_head_ + 1) % RX_CAP;
+            if (next == rx_tail_) break; /* penuh */
+            rx_buf_[rx_head_] = s[i];
+            rx_head_ = next;
+        }
     }
 
     void print(const char *s) {
@@ -163,9 +200,13 @@ public:
     }
 
 private:
+    static const size_t RX_CAP = 512;
     unsigned long baud_ = 115200;
     char buf_[320] = {0};
     size_t buf_len_ = 0;
+    char rx_buf_[RX_CAP] = {0};
+    size_t rx_head_ = 0;
+    size_t rx_tail_ = 0;
 
     void append_(const char *s) {
         size_t n = strlen(s);

@@ -1,0 +1,130 @@
+{
+  "version": 1,
+  "author": "Simulasi ESP32",
+  "editor": "simulasi-esp32",
+  "parts": [
+    {
+      "id": "psu",
+      "type": "dc-psu",
+      "left": 50,
+      "top": 40,
+      "attrs": {
+        "label": "PSU DC",
+        "enabled": true,
+        "v_set_v": 12.0,
+        "i_max_a": 5.0,
+        "r_internal_ohm": 0.08,
+        "ocp_mode": "cc"
+      }
+    },
+    {
+      "id": "relay_heater",
+      "type": "power-relay",
+      "left": 50,
+      "top": 145,
+      "attrs": {
+        "label": "RELAI_12V",
+        "model": "SRD-05VDC-SL-C",
+        "coil_voltage_v": 5.0,
+        "coil_resistance_ohm": 70.0,
+        "contact_r_ohm": 0.05,
+        "max_contact_current_a": 10.0,
+        "active_low": false
+      }
+    },
+    {
+      "id": "btn_pid",
+      "type": "pushbutton",
+      "left": 75,
+      "top": 255,
+      "attrs": { "label": "PID" }
+    },
+    {
+      "id": "trip_f5",
+      "type": "thermal-trip",
+      "left": 50,
+      "top": 340,
+      "attrs": {
+        "label": "TRIP_F5",
+        "trip_temp_c": 75.0,
+        "hysteresis_c": 4.0,
+        "latching": false,
+        "contact_r_ohm": 0.06,
+        "max_contact_current_a": 10.0
+      }
+    },
+    {
+      "id": "esp32",
+      "type": "esp32-wroom-32e",
+      "left": 240,
+      "top": 50,
+      "attrs": { "mcu": "ESP32-WROOM-32E-N8", "flash_mb": 8, "psram": false }
+    },
+    {
+      "id": "tft",
+      "type": "tft-st7796s",
+      "left": 520,
+      "top": 30,
+      "attrs": { "label": "TFT 4.0 ST7796S", "orientation": "landscape" }
+    },
+    {
+      "id": "heater_plate",
+      "type": "heater-mosfet",
+      "left": 520,
+      "top": 268,
+      "attrs": {
+        "label": "PELAT",
+        "role": "plate",
+        "resistance_ohm": 3.6,
+        "surface_area_cm2": 36.0,
+        "plate_thickness_mm": 3.0,
+        "contact_u_w_m2k": 450.0,
+        "efficiency": 0.85,
+        "milk_volume_ml": 50.0
+      }
+    },
+    {
+      "id": "ds_milk",
+      "type": "ds18b20",
+      "left": 710,
+      "top": 268,
+      "attrs": { "label": "DS_SUSU", "role": "milk", "index": 0 }
+    },
+    {
+      "id": "ds_plate",
+      "type": "ds18b20",
+      "left": 710,
+      "top": 355,
+      "attrs": { "label": "DS_PELAT", "role": "plate", "index": 1 }
+    }
+  ],
+  "connections": [
+    ["psu:VPOS",        "relay_heater:COM", "#dc2626", [[200, 64], [200, 184]]],
+    ["relay_heater:NO", "heater_plate:12V", "#ef4444", [[212, 163], [212, 18], [496, 18], [496, 304]]],
+    ["esp32:GPIO25",    "heater_plate:PWM", "#ea580c", [[224, 220], [224, 412], [486, 412], [486, 286]]],
+    ["esp32:GPIO26",    "relay_heater:IN",  "#0891b2", [[212, 240], [212, 234], [32, 234], [32, 205]]],
+    ["esp32:VIN",       "relay_heater:VCC", "#f97316", [[212, 360], [212, 424], [18, 424], [18, 163]]],
+    ["psu:GND",         "esp32:GND1",       "#111827", [[224, 90], [224, 340]]],
+    ["relay_heater:GND","esp32:GND1",       "#111827", [[32, 184], [32, 330], [224, 330], [224, 340]]],
+    ["esp32:GPIO32",    "btn_pid:SIG",      "#2563eb", [[200, 180], [200, 244], [58, 244], [58, 273]]],
+    ["btn_pid:GND",     "esp32:GND1",       "#111827", [[58, 293], [58, 330], [224, 330], [224, 340]]],
+    ["esp32:GPIO33",    "trip_f5:SIG",      "#9333ea", [[192, 200], [192, 322], [32, 322], [32, 358]]],
+    ["trip_f5:GND",     "esp32:GND1",       "#111827", [[32, 378], [32, 402], [224, 402], [224, 340]]],
+    ["esp32:3V3",       "tft:VCC",          "#f97316", [[424, 360], [424, 50]]],
+    ["esp32:GND2",      "tft:GND",          "#111827", [[434, 340], [434, 70]]],
+    ["esp32:GPIO5",     "tft:CS",           "#0891b2", [[444, 220], [444, 90]]],
+    ["esp32:GPIO17",    "tft:RST",          "#9333ea", [[454, 240], [454, 110]]],
+    ["esp32:GPIO16",    "tft:DC",           "#d97706", [[464, 260], [464, 130]]],
+    ["esp32:GPIO23",    "tft:MOSI",         "#06b6d4", [[474, 80],  [474, 150]]],
+    ["esp32:GPIO18",    "tft:SCK",          "#2563eb", [[484, 200], [484, 170]]],
+    ["esp32:GPIO15",    "tft:LED",          "#16a34a", [[494, 320], [494, 190]]],
+    ["esp32:GPIO19",    "tft:MISO",         "#4f46e5", [[504, 180], [504, 210]]],
+    ["esp32:GND2",      "heater_plate:GND", "#111827", [[434, 340], [434, 322]]],
+    ["esp32:3V3",       "ds_milk:VDD",      "#f97316", [[424, 360], [684, 360], [684, 284]]],
+    ["esp32:3V3",       "ds_plate:VDD",     "#f97316", [[424, 360], [684, 360], [684, 371]]],
+    ["esp32:GPIO4",     "ds_milk:DQ",       "#d97706", [[474, 280], [474, 254], [696, 254], [696, 302]]],
+    ["esp32:GPIO4",     "ds_plate:DQ",      "#d97706", [[696, 302], [696, 389]]],
+    ["esp32:GND2",      "ds_milk:GND",      "#111827", [[434, 340], [672, 340], [672, 320]]],
+    ["esp32:GND2",      "ds_plate:GND",     "#111827", [[672, 340], [672, 407]]]
+  ]
+}

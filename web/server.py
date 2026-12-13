@@ -71,6 +71,7 @@ class SimSession:
         self.last_diagram: Optional[Dict[str, Any]] = None
         self.main_diagram: Optional[Dict[str, Any]] = None
         self.active_default_env: Optional[Dict[str, Any]] = None
+        self.active_pid_cfg: Optional[Dict[str, Any]] = None
         self.active_run_owner: Optional[str] = None
         self.last_auto_step_ts: float = 0.0
         self._tft_png_cache: Dict[str, tuple] = {}
@@ -128,6 +129,7 @@ class SimSession:
                 self.main_diagram = use_diag
                 self.last_diagram = use_diag
                 self.active_default_env = None
+                self.active_pid_cfg = None
                 self._tft_png_cache.clear()
                 self.sim = self._create_sim(DEFAULT_LIB_PATH, use_diag)
                 self._emit("BOOT", "--- Pindah ke Firmware Utama (E-Nose 4 Kanal - ESP32-WROOM-32E-N8) ---")
@@ -160,6 +162,7 @@ class SimSession:
             self._tft_png_cache.clear()
             self.sim = self._create_sim(tinfo["lib_path"], use_diag)
             self.active_default_env = tinfo.get("default_env") if isinstance(tinfo.get("default_env"), dict) else None
+            self.active_pid_cfg = None
             self.sim.reset()
             if self.active_default_env:
                 self.sim.plant.apply_env(self.active_default_env)
@@ -168,6 +171,36 @@ class SimSession:
             out["snapshot"] = snap
             if loaded_diag is not None:
                 out["diagram"] = loaded_diag
+            return out
+
+    def _apply_pid_cfg_locked(self, cfg: Dict[str, Any], process_now: bool = True):
+        """Mengirim konfigurasi PID ke firmware melalui buffer RX Serial (UART0)."""
+        if not isinstance(cfg, dict):
+            return
+        lines: List[str] = []
+        if "setpoint" in cfg:
+            lines.append(f"SET {float(cfg['setpoint']):.2f}")
+        if all(k in cfg for k in ("kp", "ki", "kd")):
+            lines.append(f"PID {float(cfg['kp']):.3f} {float(cfg['ki']):.3f} {float(cfg['kd']):.3f}")
+        if "t_plate_max" in cfg:
+            lines.append(f"PMAX {float(cfg['t_plate_max']):.1f}")
+        if "enabled" in cfg:
+            lines.append(f"RUN {1 if cfg['enabled'] else 0}")
+        if lines:
+            for i, ln in enumerate(lines):
+                self.sim.send_serial(ln, process_now=(process_now and i == len(lines) - 1))
+            self._tft_png_cache.clear()
+
+    def update_pid(self, cfg: Dict[str, Any], cursor: int = 0) -> Dict[str, Any]:
+        with self.lock:
+            if isinstance(cfg, dict):
+                merged = dict(self.active_pid_cfg or {})
+                merged.update(cfg)
+                self.active_pid_cfg = merged
+                self._apply_pid_cfg_locked(cfg, process_now=True)
+            snap = self.sim.get_snapshot()
+            out = self._since(cursor)
+            out["snapshot"] = snap
             return out
 
     def update_env(self, env_cfg: Dict[str, Any], cursor: int = 0) -> Dict[str, Any]:
@@ -227,6 +260,8 @@ class SimSession:
             self.sim.reset()
             if self.active_default_env:
                 self.sim.plant.apply_env(self.active_default_env)
+            if self.active_pid_cfg:
+                self._apply_pid_cfg_locked(self.active_pid_cfg, process_now=True)
             if self.mode == "main":
                 self.sim.step(1)
                 snap = self.sim.get_snapshot()
@@ -427,9 +462,16 @@ class SimSession:
             elif cmd == "web" and len(toks) > 1:
                 self.sim.web_online = (toks[1] == "on")
                 self._emit("INFO", f"Koneksi web server: {'DARING (ONLINE)' if self.sim.web_online else 'LURING (OFFLINE)'}")
+            elif cmd in ("set", "pid", "run", "pmax") and self.sim.send_serial(raw.upper(), process_now=True):
+                self._tft_png_cache.clear()
             elif cmd == "reset":
                 self._emit("BOOT", f"--- rst:0x3 (SW_RESET) | {self.mode_name} ---")
+                self._tft_png_cache.clear()
                 self.sim.reset()
+                if self.active_default_env:
+                    self.sim.plant.apply_env(self.active_default_env)
+                if self.active_pid_cfg:
+                    self._apply_pid_cfg_locked(self.active_pid_cfg, process_now=True)
                 if self.mode == "main":
                     self.sim.step(1)
             else:
@@ -576,6 +618,10 @@ class WiringHandler(BaseHTTPRequestHandler):
         if self.path == "/api/sim/env":
             env_cfg = body.get("env", {})
             self._send_json(SESSION.update_env(env_cfg, cursor=cursor))
+            return
+        if self.path == "/api/sim/pid":
+            pid_cfg = body.get("pid", {})
+            self._send_json(SESSION.update_pid(pid_cfg, cursor=cursor))
             return
         self._send_json({"error": "Not found"}, status=404)
 

@@ -364,7 +364,7 @@
 
   /* Panel Inspector Konfigurasi Komponen (kanan atas kanvas, muncul saat klik kiri komponen) */
   #comp-inspector {
-    position: fixed; top: 56px; right: 12px; z-index: 27;
+    position: fixed; top: 56px; right: 12px; z-index: 28;
     width: 298px; max-height: calc(100vh - 90px);
     background: rgba(255, 255, 255, 0.97);
     backdrop-filter: blur(8px);
@@ -373,6 +373,85 @@
     display: none; flex-direction: column; overflow: hidden;
   }
   #comp-inspector.open { display: flex; }
+
+  /* Panel Konfigurasi Suhu PID (kanan atas kanvas, HANYA muncul pada testing/pid_tft) */
+  #pid-panel {
+    position: fixed; top: 56px; right: 12px; z-index: 26;
+    width: 314px; max-height: calc(100vh - 265px);
+    background: rgba(255, 255, 255, 0.97);
+    backdrop-filter: blur(8px);
+    border: 1px solid #bfdbfe; border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.13);
+    display: none; flex-direction: column; overflow: hidden;
+    font-size: 12px; color: #1f2937;
+  }
+  #pid-panel.visible { display: flex; }
+  .pid-chart-wrap {
+    background: #0f172a; border: 1px solid #334155; border-radius: 7px;
+    padding: 6px 6px 5px; display: flex; flex-direction: column; gap: 4px;
+  }
+  .pid-chart-head {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 10px; color: #cbd5e1; font-family: "JetBrains Mono", Consolas, monospace;
+  }
+  .pid-legend { display: flex; align-items: center; gap: 8px; }
+  .pid-legend span { display: inline-flex; align-items: center; gap: 3px; }
+  .pid-dot { width: 7px; height: 7px; border-radius: 999px; display: inline-block; }
+  #pid-chart {
+    width: 100%; height: 132px; display: block; border-radius: 4px;
+  }
+  #pid-head {
+    display: flex; align-items: center; gap: 7px;
+    padding: 8px 11px; background: #eff6ff; border-bottom: 1px solid #bfdbfe;
+  }
+  #pid-title { font-size: 12.5px; font-weight: 700; color: #1e3a8a; }
+  #pid-pill {
+    margin-left: auto; font-size: 10.5px; font-weight: 700; color: #166534;
+    background: #dcfce7; border: 1px solid #86efac; border-radius: 999px;
+    padding: 1px 8px; white-space: nowrap;
+  }
+  #pid-pill.off { color: #991b1b; background: #fee2e2; border-color: #fca5a5; }
+  #pid-pill.stable { color: #1d4ed8; background: #dbeafe; border-color: #93c5fd; }
+  #pid-body {
+    padding: 9px 11px 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+  }
+  #pid-live {
+    background: #0f172a; color: #e2e8f0; border: 1px solid #334155; border-radius: 7px;
+    padding: 7px 8px; font-size: 10.5px;
+    font-family: "JetBrains Mono", Consolas, monospace; line-height: 1.5;
+    white-space: pre-line;
+  }
+  #pid-live .sp  { color: #facc15; font-weight: 700; }
+  #pid-live .act { color: #38bdf8; font-weight: 700; }
+  #pid-live .ok  { color: #4ade80; font-weight: 700; }
+  #pid-live .hot { color: #fb923c; font-weight: 700; }
+  #pid-live .lim { color: #f87171; font-weight: 700; }
+  .pid-presets {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px;
+  }
+  .pid-presets button {
+    height: 25px; border: 1px solid #cbd5e1; border-radius: 5px;
+    background: #ffffff; color: #334155; font-size: 11px; font-weight: 700; cursor: pointer;
+  }
+  .pid-presets button:hover { background: #eff6ff; border-color: #60a5fa; color: #1d4ed8; }
+  .pid-presets button.active { background: #1d4ed8; border-color: #1d4ed8; color: #ffffff; }
+  .pid-tune-presets {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 5px;
+  }
+  .pid-tune-presets button {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+    padding: 5px 7px; border: 1px solid #cbd5e1; border-radius: 6px;
+    background: #ffffff; color: #1e293b; cursor: pointer; text-align: left;
+  }
+  .pid-tune-presets button .pt-name { font-size: 10.5px; font-weight: 700; line-height: 1.2; }
+  .pid-tune-presets button .pt-vals {
+    font-size: 9.5px; color: #64748b; font-family: "JetBrains Mono", Consolas, monospace;
+  }
+  .pid-tune-presets button:hover { background: #eff6ff; border-color: #60a5fa; }
+  .pid-tune-presets button.active {
+    background: #0f172a; border-color: #0f172a; color: #ffffff;
+  }
+  .pid-tune-presets button.active .pt-vals { color: #93c5fd; }
   #insp-head {
     display: flex; align-items: center; gap: 7px;
     padding: 8px 11px; background: #fff7ed; border-bottom: 1px solid #fed7aa;
@@ -519,6 +598,69 @@
     </div>
 
     <div id="env-live">Ruang sensor: menunggu simulasi...</div>
+  </div>
+</div>
+
+<div id="pid-panel">
+  <div id="pid-head">
+    <span id="pid-title">Konfigurasi Suhu PID</span>
+    <span id="pid-pill">PID ON · 40.0°C</span>
+  </div>
+  <div id="pid-body">
+    <div id="pid-live">Menunggu telemetri PID...</div>
+
+    <div class="pid-chart-wrap">
+      <div class="pid-chart-head">
+        <span>Grafik Suhu (°C)</span>
+        <span class="pid-legend">
+          <span><i class="pid-dot" style="background:#38bdf8"></i>Susu</span>
+          <span><i class="pid-dot" style="background:#fb923c"></i>Pelat</span>
+          <span><i class="pid-dot" style="background:#facc15"></i>Target</span>
+          <span><i class="pid-dot" style="background:#4ade80"></i>PWM</span>
+        </span>
+      </div>
+      <canvas id="pid-chart" width="286" height="132"></canvas>
+    </div>
+
+    <div>
+      <div class="env-sec-title">Preset Target Suhu Susu</div>
+      <div class="pid-presets" id="pid-presets">
+        <button data-sp="30">30°C</button>
+        <button data-sp="35">35°C</button>
+        <button data-sp="40" class="active">40°C</button>
+        <button data-sp="50">50°C</button>
+        <button data-sp="60">60°C</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="env-sec-title">Preset Tuning PID (Kp / Ki / Kd)</div>
+      <div class="pid-tune-presets" id="pid-tune-presets">
+        <button data-tune="default" class="active" title="Default awal: Kp=16.0, Ki=0.25, Kd=160, Batas Pelat=70 C">
+          <span class="pt-name">Default Awal</span>
+          <span class="pt-vals">16 / 0.25 / 160</span>
+        </button>
+        <button data-tune="fast" title="Cepat & Presisi: Kp=40.0, Ki=0.10, Kd=300, Batas Pelat=70 C">
+          <span class="pt-name">Cepat &amp; Presisi</span>
+          <span class="pt-vals">40 / 0.10 / 300</span>
+        </button>
+        <button data-tune="safe_milk" title="Aman Susu & F5 (Disarankan): Kp=40.0, Ki=0.10, Kd=300, Batas Pelat=44 C">
+          <span class="pt-name">Aman Susu &amp; F5</span>
+          <span class="pt-vals">40 / 0.10 / 300 · 44°C</span>
+        </button>
+        <button data-tune="smooth" title="Halus (Moderat): Kp=24.0, Ki=0.10, Kd=260, Batas Pelat=70 C">
+          <span class="pt-name">Halus (Moderat)</span>
+          <span class="pt-vals">24 / 0.10 / 260</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="pid-controls"></div>
+
+    <div class="insp-foot">
+      <button id="pid-toggle-btn" class="env-sw ok" style="padding:0 10px;">PID: AKTIF</button>
+      <button id="pid-reset-btn" class="insp-btn">Reset Default</button>
+    </div>
   </div>
 </div>
 
@@ -2534,6 +2676,7 @@
         serialStateBadge.textContent = `${fw.state} | t=${data.snapshot.sim_time_s}s`;
       }
       syncEnvFromSnapshot(data.snapshot);
+      if (typeof syncPidPanelFromSnapshot === "function") syncPidPanelFromSnapshot(data.snapshot);
       renderAllParts();
       if (typeof refreshInspectorLive === "function") refreshInspectorLive(data.snapshot);
     }
@@ -2872,6 +3015,10 @@
         const availW = Math.max(500, window.innerWidth - 315);
         const fitScale = Math.min(0.92, Math.max(0.62, availW / 890));
         view = { x: 310 - 300 * fitScale, y: 18, scale: fitScale };
+      } else if (activeMode === "testing/pid_tft") {
+        const availW = Math.max(520, window.innerWidth - 325);
+        const fitScale = Math.min(0.96, Math.max(0.64, availW / 860));
+        view = { x: 14, y: 14, scale: fitScale };
       } else {
         view = { x: 40, y: 20, scale: 1.0 };
       }
@@ -2888,6 +3035,7 @@
       updateEnvChevron();
     }
     if (typeof updateComponentInspector === "function") updateComponentInspector();
+    if (typeof updatePidPanelVisibility === "function") updatePidPanelVisibility();
     applySimResponse(data);
     setStatus(
       activeMode === "main"
@@ -3641,12 +3789,342 @@
     });
   }
 
+  /* ==================== Panel Konfigurasi Suhu PID (Khusus testing/pid_tft) ==================== */
+
+  const PID_DEFAULTS = {
+    enabled: true,
+    setpoint: 40.0,
+    kp: 16.0,
+    ki: 0.25,
+    kd: 160.0,
+    t_plate_max: 70.0,
+  };
+  const PID_TUNE_PRESETS = {
+    default:   { name: "Default Awal",    kp: 16.0, ki: 0.25, kd: 160.0, t_plate_max: 70.0 },
+    fast:      { name: "Cepat & Presisi", kp: 40.0, ki: 0.10, kd: 300.0, t_plate_max: 70.0 },
+    safe_milk: { name: "Aman Susu & F5",  kp: 40.0, ki: 0.10, kd: 300.0, t_plate_max: 44.0 },
+    smooth:    { name: "Halus (Moderat)", kp: 24.0, ki: 0.10, kd: 260.0, t_plate_max: 70.0 },
+  };
+  const PID_FIELDS = [
+    { key: "setpoint",    label: "Target Suhu Susu",   unit: "°C", min: 25.0, max: 65.0, step: 0.5  },
+    { key: "kp",          label: "Kp (Proportional)",  unit: "",   min: 0.0,  max: 80.0, step: 0.5  },
+    { key: "ki",          label: "Ki (Integral)",      unit: "",   min: 0.0,  max: 3.0,  step: 0.05 },
+    { key: "kd",          label: "Kd (Derivative)",    unit: "",   min: 0.0,  max: 300.0,step: 5.0  },
+    { key: "t_plate_max", label: "Batas Suhu Pelat",   unit: "°C", min: 40.0, max: 75.0, step: 1.0  },
+  ];
+
+  const pidPanel     = document.getElementById("pid-panel");
+  const pidPill      = document.getElementById("pid-pill");
+  const pidLive      = document.getElementById("pid-live");
+  const pidChart     = document.getElementById("pid-chart");
+  const pidControls  = document.getElementById("pid-controls");
+  const pidToggleBtn = document.getElementById("pid-toggle-btn");
+  const pidResetBtn  = document.getElementById("pid-reset-btn");
+  const pidCtrls     = {};
+  let pidState       = { ...PID_DEFAULTS };
+  let pidSendTimer   = null;
+  let pidUserEditing = false;
+
+  function updatePidPanelVisibility() {
+    if (activeMode === "testing/pid_tft") {
+      pidPanel.classList.add("visible");
+    } else {
+      pidPanel.classList.remove("visible");
+    }
+  }
+
+  function renderPidControls() {
+    for (const f of PID_FIELDS) {
+      const c = pidCtrls[f.key];
+      if (!c) continue;
+      const val = Number(pidState[f.key] ?? PID_DEFAULTS[f.key]);
+      c.slider.value = val;
+      c.num.value = (f.step < 0.1) ? val.toFixed(2) : (f.step < 1 ? val.toFixed(1) : val.toFixed(0));
+    }
+    document.querySelectorAll("#pid-presets button").forEach(btn => {
+      const sp = Number(btn.dataset.sp);
+      btn.classList.toggle("active", Math.abs(Number(pidState.setpoint) - sp) < 0.26);
+    });
+    document.querySelectorAll("#pid-tune-presets button").forEach(btn => {
+      const pr = PID_TUNE_PRESETS[btn.dataset.tune];
+      if (!pr) return;
+      const match =
+        Math.abs(Number(pidState.kp) - pr.kp) < 0.25 &&
+        Math.abs(Number(pidState.ki) - pr.ki) < 0.025 &&
+        Math.abs(Number(pidState.kd) - pr.kd) < 2.5 &&
+        Math.abs(Number(pidState.t_plate_max) - pr.t_plate_max) < 0.6;
+      btn.classList.toggle("active", match);
+    });
+    const on = Boolean(pidState.enabled);
+    pidToggleBtn.className = "env-sw " + (on ? "ok" : "warn");
+    pidToggleBtn.textContent = on ? "PID: AKTIF" : "PID: MATI";
+  }
+
+  function schedulePidPush(immediate = false) {
+    if (pidSendTimer) clearTimeout(pidSendTimer);
+    const sendNow = async () => {
+      try {
+        const res = await fetch("/api/sim/pid", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pid: { ...pidState }, cursor: serialCursor }),
+        });
+        const data = await res.json();
+        applySimResponse(data);
+      } catch (_) {}
+    };
+    if (immediate) sendNow();
+    else pidSendTimer = setTimeout(sendNow, 110);
+  }
+
+  function syncPidPanelFromSnapshot(snap) {
+    updatePidPanelVisibility();
+    if (activeMode !== "testing/pid_tft" || !snap || !snap.firmware) return;
+    const fw = snap.firmware;
+    const p = fw.pid;
+    const s = fw.sensor || {};
+    if (!p) return;
+
+    if (!pidUserEditing) {
+      pidState = {
+        enabled: Boolean(p.enabled),
+        setpoint: Number(p.setpoint ?? PID_DEFAULTS.setpoint),
+        kp: Number(p.kp ?? PID_DEFAULTS.kp),
+        ki: Number(p.ki ?? PID_DEFAULTS.ki),
+        kd: Number(p.kd ?? PID_DEFAULTS.kd),
+        t_plate_max: Number(p.t_plate_max ?? PID_DEFAULTS.t_plate_max),
+      };
+      renderPidControls();
+    }
+
+    const sp = Number(p.setpoint ?? pidState.setpoint);
+    const tm = Number(s.t_milk ?? snap.plant?.t_milk_c ?? 22.0);
+    const tp = Number(s.t_plate ?? snap.plant?.t_plate_c ?? 22.0);
+    const err = Number(p.error ?? (sp - tm));
+    const outPct = Number(p.out_pct ?? 0);
+    const tripOk = s.trip_safe !== false;
+
+    pidPill.classList.remove("off", "stable");
+    if (!tripOk) {
+      pidPill.classList.add("off");
+      pidPill.textContent = "F5 TRIP!";
+    } else if (!p.enabled) {
+      pidPill.classList.add("off");
+      pidPill.textContent = "PID MATI";
+    } else if (p.stable) {
+      pidPill.classList.add("stable");
+      pidPill.textContent = `STABIL · ${sp.toFixed(1)}°C`;
+    } else {
+      pidPill.textContent = `PID ON · ${sp.toFixed(1)}°C`;
+    }
+
+    const errCls = (Math.abs(err) <= 0.5) ? "ok" : "hot";
+    const f5Cls = tripOk ? "ok" : "lim";
+    pidLive.innerHTML =
+      `Aktual : <span class="act">T_susu=${tm.toFixed(2)}°C</span> | T_plt=${tp.toFixed(1)}°C\n` +
+      `Target : <span class="sp">${sp.toFixed(1)}°C</span> | Err=<span class="${errCls}">${err >= 0 ? "+" : ""}${err.toFixed(2)}°C</span>\n` +
+      `Output : <span class="hot">PWM=${outPct.toFixed(0)}%</span> | Relai=${p.relay ? "ON" : "OFF"} | <span class="${f5Cls}">F5=${tripOk ? "AMAN" : "TRIP"}</span>\n` +
+      `PID    : P=${Number(p.p || 0).toFixed(1)}  I=${Number(p.i || 0).toFixed(1)}  D=${Number(p.d || 0).toFixed(1)}`;
+
+    drawPidChart(p.hist, sp, tm, tp, snap.sim_time_s || 0);
+  }
+
+  function drawPidChart(hist, setpoint, curMilk, curPlate, simTimeS) {
+    if (!pidChart) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const cssW = Math.max(240, pidChart.clientWidth || 286);
+    const cssH = 132;
+    if (pidChart.width !== Math.round(cssW * dpr) || pidChart.height !== Math.round(cssH * dpr)) {
+      pidChart.width = Math.round(cssW * dpr);
+      pidChart.height = Math.round(cssH * dpr);
+    }
+    const ctx = pidChart.getContext("2d");
+    ctx.save();
+    ctx.scale(dpr, dpr);
+
+    // Latar belakang grafik
+    ctx.fillStyle = "#0b1220";
+    ctx.fillRect(0, 0, cssW, cssH);
+
+    const padL = 28, padR = 8, padT = 8, padB = 16;
+    const plotW = cssW - padL - padR;
+    const plotH = cssH - padT - padB;
+    const tMin = 15, tMax = 75;
+    const yOfT = (t) => padT + plotH * (1 - Math.max(0, Math.min(1, (t - tMin) / (tMax - tMin))));
+    const yOfPwm = (u) => padT + plotH * (1 - Math.max(0, Math.min(1, u / 100)));
+
+    // Grid horizontal & label sumbu Y (20..70 C)
+    ctx.font = "9px JetBrains Mono, Consolas, monospace";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (let deg = 20; deg <= 70; deg += 10) {
+      const y = Math.round(yOfT(deg)) + 0.5;
+      ctx.strokeStyle = "#1e293b";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padL, y);
+      ctx.lineTo(padL + plotW, y);
+      ctx.stroke();
+      ctx.fillStyle = "#64748b";
+      ctx.fillText(String(deg), padL - 4, y);
+    }
+
+    // Bingkai plot
+    ctx.strokeStyle = "#334155";
+    ctx.strokeRect(padL + 0.5, padT + 0.5, plotW - 1, plotH - 1);
+
+    const mArr = (hist && Array.isArray(hist.m) && hist.m.length) ? hist.m : [curMilk];
+    const pArr = (hist && Array.isArray(hist.p) && hist.p.length) ? hist.p : [curPlate];
+    const uArr = (hist && Array.isArray(hist.u) && hist.u.length) ? hist.u : [0];
+    const n = mArr.length;
+    const xOfIdx = (i) => (n <= 1) ? (padL + 4) : (padL + (i / (n - 1)) * plotW);
+
+    // Area halus PWM % di latar belakang
+    if (n >= 2) {
+      ctx.fillStyle = "rgba(74, 222, 128, 0.14)";
+      ctx.beginPath();
+      ctx.moveTo(xOfIdx(0), padT + plotH);
+      for (let i = 0; i < n; i++) {
+        ctx.lineTo(xOfIdx(i), yOfPwm(Number(uArr[i] || 0)));
+      }
+      ctx.lineTo(xOfIdx(n - 1), padT + plotH);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Garis target setpoint (kuning putus-putus)
+    const ySp = yOfT(setpoint);
+    ctx.save();
+    ctx.strokeStyle = "#facc15";
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(padL, ySp);
+    ctx.lineTo(padL + plotW, ySp);
+    ctx.stroke();
+    ctx.restore();
+
+    // Kurva Suhu Pelat (oranye)
+    ctx.strokeStyle = "#fb923c";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const x = xOfIdx(i), y = yOfT(Number(pArr[i] ?? curPlate));
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // Kurva Suhu Susu Aktual (cyan tebal)
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const x = xOfIdx(i), y = yOfT(Number(mArr[i] ?? curMilk));
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // Titik akhir suhu susu
+    const lastX = xOfIdx(n - 1);
+    const lastY = yOfT(Number(mArr[n - 1] ?? curMilk));
+    ctx.fillStyle = "#38bdf8";
+    ctx.beginPath();
+    ctx.arc(lastX, lastY, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Label sumbu waktu (bawah)
+    ctx.fillStyle = "#64748b";
+    ctx.textBaseline = "top";
+    ctx.textAlign = "left";
+    const tStart = Math.max(0, simTimeS - Math.max(0, n - 1) * (simTimeS > 112 ? 2 : 1));
+    ctx.fillText(`t=${tStart}s`, padL, padT + plotH + 4);
+    ctx.textAlign = "right";
+    ctx.fillText(`t=${simTimeS}s`, padL + plotW, padT + plotH + 4);
+
+    ctx.restore();
+  }
+
+  function initPidPanel() {
+    pidPanel.addEventListener("mousedown", (e) => e.stopPropagation());
+    pidPanel.addEventListener("wheel", (e) => e.stopPropagation());
+
+    document.querySelectorAll("#pid-presets button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        pidState.setpoint = Number(btn.dataset.sp);
+        pidState.enabled = true;
+        renderPidControls();
+        schedulePidPush(true);
+        setStatus(`Target suhu PID diatur ke ${pidState.setpoint.toFixed(1)}°C`);
+      });
+    });
+
+    document.querySelectorAll("#pid-tune-presets button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const pr = PID_TUNE_PRESETS[btn.dataset.tune];
+        if (!pr) return;
+        pidState.kp = pr.kp;
+        pidState.ki = pr.ki;
+        pidState.kd = pr.kd;
+        pidState.t_plate_max = pr.t_plate_max;
+        pidState.enabled = true;
+        renderPidControls();
+        schedulePidPush(true);
+        setStatus(`Preset PID '${pr.name}' aktif (Kp=${pr.kp}, Ki=${pr.ki}, Kd=${pr.kd}, Batas Pelat=${pr.t_plate_max}°C)`);
+      });
+    });
+
+    pidControls.innerHTML = "";
+    for (const f of PID_FIELDS) {
+      const row = document.createElement("div");
+      row.className = "env-row";
+      const unitStr = f.unit ? ` (${f.unit})` : "";
+      row.innerHTML =
+        `<div class="env-row-top">` +
+          `<span class="env-lbl">${f.label}${unitStr}</span>` +
+          `<input type="number" class="env-num" min="${f.min}" max="${f.max}" step="${f.step}" />` +
+        `</div>` +
+        `<input type="range" class="env-slider" min="${f.min}" max="${f.max}" step="${f.step}" />`;
+      const num = row.querySelector(".env-num");
+      const slider = row.querySelector(".env-slider");
+      const applyVal = (raw, immediate) => {
+        const v = Math.max(f.min, Math.min(f.max, Number(raw) || f.min));
+        pidState[f.key] = v;
+        renderPidControls();
+        schedulePidPush(immediate);
+      };
+      slider.addEventListener("pointerdown", () => { pidUserEditing = true; });
+      window.addEventListener("pointerup", () => { pidUserEditing = false; });
+      slider.addEventListener("input", () => applyVal(slider.value, false));
+      slider.addEventListener("change", () => applyVal(slider.value, true));
+      num.addEventListener("change", () => applyVal(num.value, true));
+      pidControls.appendChild(row);
+      pidCtrls[f.key] = { slider, num };
+    }
+
+    pidToggleBtn.addEventListener("click", () => {
+      pidState.enabled = !Boolean(pidState.enabled);
+      renderPidControls();
+      schedulePidPush(true);
+    });
+
+    pidResetBtn.addEventListener("click", () => {
+      pidState = { ...PID_DEFAULTS };
+      renderPidControls();
+      schedulePidPush(true);
+      setStatus("Konfigurasi PID dikembalikan ke default (40.0°C, Kp=16, Ki=0.25, Kd=160)");
+    });
+
+    renderPidControls();
+    updatePidPanelVisibility();
+  }
+
   /* ==================== Inisialisasi ==================== */
 
   async function boot() {
     initColorSwatches();
     initEnvPanel();
     initComponentInspector();
+    initPidPanel();
     const res = await fetch("/api/catalog");
     const data = await res.json();
     catalog = data.catalog;
@@ -3698,15 +4176,20 @@
       if (ldata.diagram && Array.isArray(ldata.diagram.parts) && ldata.diagram.parts.length > 0) {
         parts = ldata.diagram.parts;
         connections = ldata.diagram.connections || [];
-        if (activeMode === "testing/mq135") {
+        if (activeMode === "testing/mq135" || activeMode === "testing/heater_plate" || activeMode === "testing/heater_cell") {
           const availW = Math.max(500, window.innerWidth - 315);
           const fitScale = Math.min(0.92, Math.max(0.62, availW / 890));
           view = { x: 310 - 300 * fitScale, y: 18, scale: fitScale };
           envPanel.classList.remove("collapsed");
           updateEnvChevron();
+        } else if (activeMode === "testing/pid_tft") {
+          const availW = Math.max(520, window.innerWidth - 325);
+          const fitScale = Math.min(0.96, Math.max(0.64, availW / 860));
+          view = { x: 14, y: 14, scale: fitScale };
         } else {
           view = { x: 40, y: 20, scale: 1.0 };
         }
+        updatePidPanelVisibility();
         updateViewportTransform();
         renderAll();
         restoredFromServer = true;

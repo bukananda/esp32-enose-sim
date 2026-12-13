@@ -116,6 +116,7 @@ simulasi_esp32/
 │   ├── heater_cell/            # Uji fisika Heater Cell & anti-kondensasi (PSU DC + Relai + SHT31 + F5)
 │   ├── heater_plate/           # Uji fisika Heater Plate -> Susu (PSU DC + Relai + DS18B20 + F5)
 │   ├── mq135/                  # Uji MQ-135 + ADS1115 + SHT31 Bandung >=70% RH (NH3 & Toluena)
+│   ├── pid_tft/                # Uji PID Heater Plate + grafik tren TFT ST7796S + panel target suhu kanan
 │   └── st7796s/                # Uji TFT 4.0" ST7796S SPI + tombol GANTI (cat.jpg <-> nyan_cat.mp4)
 ├── videos/
 │   └── nyan_cat.mp4            # Aset video uji (dikonversi ke frame RGB565 untuk testing/st7796s)
@@ -149,10 +150,11 @@ make -C testing/blink clean all
 make -C testing/heater_cell clean all
 make -C testing/heater_plate clean all
 make -C testing/mq135 clean all
+make -C testing/pid_tft clean all
 make -C testing/st7796s clean all
 ```
 
-Seluruh target dikompilasi dengan `-Wall -Wextra -Werror` dan menghasilkan file `.so` lokal (`libesp32_fw.so`, `libblink_fw.so`, `libmq135_fw.so`, `libst7796s_fw.so`).
+Seluruh target dikompilasi dengan `-Wall -Wextra -Werror` dan menghasilkan file `.so` lokal (`libesp32_fw.so`, `libblink_fw.so`, `libheater_cell_fw.so`, `libheater_plate_fw.so`, `libmq135_fw.so`, `libpid_tft_fw.so`, `libst7796s_fw.so`).
 
 ### 2. Jalankan Pengujian Terpadu (Opsional tapi Dianjurkan)
 
