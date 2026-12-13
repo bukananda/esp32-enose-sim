@@ -20,9 +20,11 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
+from component.actuators.air_pump import AirPump
 from component.actuators.heater_cell import HeaterCell
 from component.actuators.heater_plate import HeaterPlate
 from component.actuators.relay import ThermalSafetyRelay
+from component.actuators.solenoid_valve import SolenoidValve, SolenoidValveSpec
 from component.power.psu import PowerSupply
 from component.sensors.ads1115 import ADS1115Chip
 from component.sensors.ds18b20 import DS18B20Sensor
@@ -120,8 +122,13 @@ class MilkPlant:
         self.relay_f5 = ThermalSafetyRelay()
         self.heater_plate = HeaterPlate()
         self.heater_cell = HeaterCell()
+        self.air_pump = AirPump()
+        self.valve_v1 = SolenoidValve(SolenoidValveSpec(role="v1", label="V1_BERSIH"))
+        self.valve_v2 = SolenoidValve(SolenoidValveSpec(role="v2", label="V2_GAS"))
         self.extra_series_r_ohm: float = 0.0       # Resistansi kontak relai seri pada heater_plate
         self.extra_cell_series_r_ohm: float = 0.0  # Resistansi kontak relai seri pada heater_cell
+        self.extra_pneu_series_r_ohm: float = 0.0  # Resistansi kontak relai seri pada bus pneumatik
+        self.last_pneumatics: Dict[str, object] = {}
 
         self.reset(milk_class=milk_class)
 
@@ -173,6 +180,19 @@ class MilkPlant:
         )
         self.heater_cell.spec.supply_voltage_v = self.psu.spec.v12_set_v if self.psu.spec.enabled else 0.0
         self.heater_cell.spec.max_current_a = self.psu.spec.i12_max_a
+        v12_init = self.psu.spec.v12_set_v if self.psu.spec.enabled else 0.0
+        self.valve_v1.step(cmd_on=False, supply_voltage_v=v12_init, dt_s=0.0, t_amb_c=self.state.t_ambient_c)
+        self.valve_v2.step(cmd_on=False, supply_voltage_v=v12_init, dt_s=0.0, t_amb_c=self.state.t_ambient_c)
+        self.air_pump.evaluate(duty=0.0, downstream_r_kpa_lpm=None, supply_voltage_v=v12_init)
+        self.last_pneumatics = {
+            "mode": "DIAM",
+            "flow_total_lpm": 0.0,
+            "flow_clean_lpm": 0.0,
+            "flow_sample_lpm": 0.0,
+            "pressure_kpa": 0.0,
+            "dead_head": False,
+            "tau_exchange_s": 0.0,
+        }
         self.heater_cell._refresh_telemetry(
             duty=0.0,
             t_cell_c=self.state.t_cell_c,
@@ -218,17 +238,22 @@ class MilkPlant:
             if changed and preset not in MILK_GAS_PROFILES:
                 st.milk_class = "kustom"
 
+        cell_idle = (self.heater_cell.last_duty <= 0.01)
+        prev_amb = st.t_ambient_c
         if "t_ambient_c" in cfg:
             st.t_ambient_c = max(0.0, min(55.0, float(cfg["t_ambient_c"])))
-            if st.gas_mode == "direct":
+            if st.gas_mode == "direct" or (cell_idle and abs(st.t_cell_c - prev_amb) <= 1.0):
                 st.t_cell_c = st.t_ambient_c
         if "t_milk_c" in cfg:
             st.t_milk_c = max(5.0, min(60.0, float(cfg["t_milk_c"])))
+            if self.heater_plate.last_duty <= 0.01:
+                st.t_plate_c = st.t_milk_c
         if "t_cell_c" in cfg:
             st.t_cell_c = max(5.0, min(60.0, float(cfg["t_cell_c"])))
-        if "rh_pct" in cfg:
-            st.env_rh_pct = max(15.0, min(95.0, float(cfg["rh_pct"])))
-            if st.gas_mode == "direct" or "t_cell_c" in cfg:
+        rh_val = cfg.get("rh_pct", cfg.get("env_rh_pct"))
+        if rh_val is not None:
+            st.env_rh_pct = max(15.0, min(95.0, float(rh_val)))
+            if st.gas_mode == "direct" or "t_cell_c" in cfg or (cell_idle and abs(st.t_cell_c - st.t_ambient_c) <= 1.0):
                 st.rh_cell_pct = st.env_rh_pct
                 st.rh_headspace_pct = st.env_rh_pct
         if "lid_closed" in cfg:
@@ -305,12 +330,6 @@ class MilkPlant:
         eff_cell = 0.0 if trip_active else max(0.0, min(1.0, cell_duty))
 
         loads_12v_fixed: Dict[str, float] = {}
-        if pump_on:
-            loads_12v_fixed["pump"] = 0.40
-        if v1_clean_on:
-            loads_12v_fixed["valve_v1"] = 0.58
-        if v2_sample_on:
-            loads_12v_fixed["valve_v2"] = 0.58
         if not trip_active:
             loads_12v_fixed["relay_f5_coil"] = self.relay_f5.spec.coil_hold_current_a
 
@@ -331,6 +350,25 @@ class MilkPlant:
                 + self.extra_cell_series_r_ohm
             )
             resistive_12v["heater_cell"] = r_cell_on / eff_cell
+
+        # Beban resistif nyata koil katup solenoid V1/V2 & pompa udara diafragma pada bus 12V PSU
+        r_v1 = self.valve_v1.effective_electrical_resistance_ohm(v1_clean_on, extra_series_r_ohm=self.extra_pneu_series_r_ohm)
+        if r_v1 is not None:
+            resistive_12v["valve_v1"] = r_v1
+        r_v2 = self.valve_v2.effective_electrical_resistance_ohm(v2_sample_on, extra_series_r_ohm=self.extra_pneu_series_r_ohm)
+        if r_v2 is not None:
+            resistive_12v["valve_v2"] = r_v2
+        est_dead_head = bool(pump_on and not (
+            (not v1_clean_on if self.valve_v1.spec.normally_open else v1_clean_on)
+            or (not v2_sample_on if self.valve_v2.spec.normally_open else v2_sample_on)
+        ))
+        r_pump = self.air_pump.effective_resistance_ohm(
+            1.0 if pump_on else 0.0,
+            dead_head=est_dead_head,
+            extra_series_r_ohm=self.extra_pneu_series_r_ohm,
+        )
+        if r_pump is not None:
+            resistive_12v["pump"] = r_pump
 
         loads_5v: Dict[str, float] = {}
         if sensor_vh.get("mq135", 0.0) > 1.0:
@@ -392,12 +430,111 @@ class MilkPlant:
         if psu_st["limited_12v"]:
             self.heater_plate.last_telemetry["current_limited"] = True
 
-        # 2. Dinamika termal & anti-kondensasi ruang sel sensor menggunakan model fisika HeaterCell nyata
-        is_sampling_hs = bool(pump_on and v2_sample_on and not v1_clean_on and st.lid_closed)
-        is_purging = bool(pump_on and v1_clean_on and not v2_sample_on)
-        airflow_lpm = 0.8 if (is_sampling_hs or is_purging) else 0.0
-        t_inlet_c = st.t_headspace_c if is_sampling_hs else st.t_ambient_c
-        rh_inlet_pct = st.rh_headspace_pct if is_sampling_hs else st.env_rh_pct
+        # 2. Evaluasi jaringan pneumatik nyata: Solenoid V1 (Udara Bersih) + V2 (Gas Susu) + Pompa Diafragma
+        v12_bus = 0.0 if psu_st["ocp_12v"] else float(psu_st["v12_v"])
+        i_pneu_bus = (
+            psu_st["loads_12v_a"].get("pump", 0.0)
+            + psu_st["loads_12v_a"].get("valve_v1", 0.0)
+            + psu_st["loads_12v_a"].get("valve_v2", 0.0)
+        )
+        v_pneu_actual = max(0.0, v12_bus - i_pneu_bus * self.extra_pneu_series_r_ohm)
+
+        self.valve_v1.step(
+            cmd_on=bool(v1_clean_on),
+            supply_voltage_v=v_pneu_actual,
+            dt_s=dt_s,
+            t_amb_c=st.t_ambient_c,
+            extra_series_r_ohm=self.extra_pneu_series_r_ohm,
+        )
+        self.valve_v2.step(
+            cmd_on=bool(v2_sample_on),
+            supply_voltage_v=v_pneu_actual,
+            dt_s=dt_s,
+            t_amb_c=st.t_ambient_c,
+            extra_series_r_ohm=self.extra_pneu_series_r_ohm,
+        )
+
+        v1_open = self.valve_v1.is_open
+        v2_open = self.valve_v2.is_open
+        r1_flow = self.valve_v1.effective_flow_resistance_kpa_lpm()
+        r2_flow = self.valve_v2.effective_flow_resistance_kpa_lpm()
+        if v1_open and v2_open:
+            r_down = 1.0 / ((1.0 / max(r1_flow, 0.1)) + (1.0 / max(r2_flow, 0.1)))
+        elif v1_open:
+            r_down = r1_flow
+        elif v2_open:
+            r_down = r2_flow
+        else:
+            r_down = None
+
+        pump_st = self.air_pump.evaluate(
+            duty=1.0 if pump_on else 0.0,
+            downstream_r_kpa_lpm=r_down,
+            supply_voltage_v=v_pneu_actual,
+            extra_series_r_ohm=self.extra_pneu_series_r_ohm,
+            chamber_volume_ml=self.heater_cell.spec.chamber_volume_ml,
+        )
+        q_total = float(pump_st["flow_lpm"])
+        if v1_open and v2_open and q_total > 0.0:
+            g1 = 1.0 / max(r1_flow, 0.1)
+            g2 = 1.0 / max(r2_flow, 0.1)
+            q_clean = q_total * (g1 / (g1 + g2))
+            q_sample = q_total * (g2 / (g1 + g2))
+        elif v1_open:
+            q_clean, q_sample = q_total, 0.0
+        elif v2_open:
+            q_clean, q_sample = 0.0, q_total
+        else:
+            q_clean, q_sample = 0.0, 0.0
+
+        self.valve_v1.last_telemetry["flow_lpm"] = round(q_clean, 3)
+        self.valve_v1.last_telemetry["delta_p_kpa"] = round(q_clean * r1_flow, 1) if v1_open else 0.0
+        self.valve_v2.last_telemetry["flow_lpm"] = round(q_sample, 3)
+        self.valve_v2.last_telemetry["delta_p_kpa"] = round(q_sample * r2_flow, 1) if v2_open else 0.0
+
+        if pump_st["dead_head"]:
+            pneu_mode = "BUNTU (DEAD-HEAD)"
+        elif q_sample > 0.02 and q_clean > 0.02:
+            pneu_mode = "CAMPURAN (V1+V2)"
+        elif q_sample > 0.02 and st.lid_closed:
+            pneu_mode = "SAMPLING (V2)"
+        elif q_sample > 0.02 and not st.lid_closed:
+            pneu_mode = "TUTUP TERBUKA"
+        elif q_clean > 0.02:
+            pneu_mode = "BILAS (V1)"
+        else:
+            pneu_mode = "DIAM"
+
+        self.last_pneumatics = {
+            "mode": pneu_mode,
+            "flow_total_lpm": round(q_total, 3),
+            "flow_clean_lpm": round(q_clean, 3),
+            "flow_sample_lpm": round(q_sample, 3),
+            "pressure_kpa": pump_st["pressure_kpa"],
+            "dead_head": bool(pump_st["dead_head"]),
+            "tau_exchange_s": pump_st["tau_exchange_s"],
+        }
+
+        # 3. Dinamika termal & anti-kondensasi ruang sel sensor menggunakan model fisika HeaterCell nyata
+        is_sampling_hs = bool(q_sample > 0.02 and st.lid_closed)
+        is_purging = bool(q_clean > 0.02 and q_sample <= 0.02)
+
+        # Efek pendinginan evaporatif & konveksi paksa halus pada cawan susu saat Pompa + V2 menyedot headspace
+        if is_sampling_hs and dt_s > 0.0:
+            c_milk = max(50.0, float(self.heater_plate.thermal_parameters()["c_milk_j_k"]))
+            dt_grad = max(0.0, st.t_milk_c - st.t_ambient_c)
+            q_evap_w = 0.55 * q_sample * (0.45 + 0.08 * dt_grad)
+            st.t_milk_c = max(st.t_ambient_c - 1.0, st.t_milk_c - (q_evap_w / c_milk) * dt_s)
+            self.heater_plate.last_telemetry["t_milk_c"] = round(st.t_milk_c, 2)
+
+        airflow_lpm = q_total
+        if q_total > 0.02:
+            frac_s = (q_sample / q_total) if st.lid_closed else 0.0
+            t_inlet_c = frac_s * st.t_headspace_c + (1.0 - frac_s) * st.t_ambient_c
+            rh_inlet_pct = frac_s * st.rh_headspace_pct + (1.0 - frac_s) * st.env_rh_pct
+        else:
+            t_inlet_c = st.t_ambient_c
+            rh_inlet_pct = st.env_rh_pct
 
         if st.gas_mode == "direct" and eff_cell <= 0.01:
             # Mode paparan udara langsung (tanpa heater_cell aktif, mis. uji MQ-135): ikut suhu/RH ruang
@@ -439,17 +576,16 @@ class MilkPlant:
                 st.rh_cell_pct = rh_cell_phys
                 st.rh_headspace_pct = st.env_rh_pct
             else:
-                # 3. Aliran gas ke ruang sel sensor tergantung pompa & posisi katup V1/V2
+                # 3. Aliran gas ke ruang sel sensor tergantung debit nyata pompa & posisi katup V1/V2
                 evap_factor = math.exp(0.055 * (st.t_milk_c - 30.0))
-                if is_sampling_hs:
-                    tau_flow = 5.0
+                if q_total > 0.02:
+                    q_ml_s = (q_total * 1000.0) / 60.0
+                    tau_phys = max(2.0, min(30.0, self.heater_cell.spec.chamber_volume_ml / max(q_ml_s, 1e-3)))
+                    frac_sample = (q_sample / q_total) if st.lid_closed else 0.0
+                    alpha_gas = 1.0 - math.exp(-dt_s / tau_phys)
                     for gas, base_ppm in profile.items():
-                        tgt = base_ppm * evap_factor
-                        st.gas_chamber_ppm[gas] += (tgt - st.gas_chamber_ppm[gas]) * (1.0 - math.exp(-dt_s / tau_flow))
-                elif is_purging:
-                    tau_purge = 6.0
-                    for gas in st.gas_chamber_ppm:
-                        st.gas_chamber_ppm[gas] *= math.exp(-dt_s / tau_purge)
+                        tgt = (base_ppm * evap_factor) * frac_sample
+                        st.gas_chamber_ppm[gas] += (tgt - st.gas_chamber_ppm[gas]) * alpha_gas
                 else:
                     for gas in st.gas_chamber_ppm:
                         st.gas_chamber_ppm[gas] *= math.exp(-dt_s / 60.0)

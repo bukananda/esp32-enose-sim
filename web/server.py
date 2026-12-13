@@ -6,13 +6,18 @@ Menyajikan kanvas putih interaktif (index.html), katalog komponen, preset rangka
 auto-discovery modul uji di folder testing/, dan API simulasi langsung ke firmware C.
 """
 
+import atexit
+import base64
 import json
 import os
+import shutil
+import subprocess
 import sys
+import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 WEB_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(WEB_DIR)
@@ -21,14 +26,40 @@ if ROOT_DIR not in sys.path:
 
 from engine.components import COMPONENT_CATALOG, list_catalog
 from engine.esp32_runtime import DEFAULT_LIB_PATH, Esp32Simulator
+from engine.ml_runner import MLModelManager
 
 PRESET_FULL_PATH = os.path.join(ROOT_DIR, "diagrams", "milk_enose_full.json")
 TESTING_DIR = os.path.join(ROOT_DIR, "testing")
+ESP_IDF_SIM_DIR = os.path.join(ROOT_DIR, "esp_idf_sim")
 INDEX_HTML_PATH = os.path.join(WEB_DIR, "index.html")
+
+# Direktori sementara unik per-proses untuk salinan .so berversi agar Linux dlopen()
+# benar-benar memuat biner baru ke RAM tanpa perlu restart server.py
+_HOT_RELOAD_DIR = tempfile.mkdtemp(prefix="sim_esp32_so_")
+atexit.register(lambda: shutil.rmtree(_HOT_RELOAD_DIR, ignore_errors=True))
+_SOURCE_EXTS = (".ino", ".cpp", ".cc", ".c", ".h", ".hpp")
+
+
+def _newest_source_mtime(dir_path: str) -> float:
+    """Mengembalikan mtime terbaru dari berkas sumber di dir_path & esp_idf_sim/."""
+    newest = 0.0
+    if os.path.isdir(dir_path):
+        for fname in os.listdir(dir_path):
+            if fname == "Makefile" or fname.endswith(_SOURCE_EXTS):
+                fpath = os.path.join(dir_path, fname)
+                if os.path.isfile(fpath):
+                    newest = max(newest, os.path.getmtime(fpath))
+    if os.path.isdir(ESP_IDF_SIM_DIR):
+        for root, _, files in os.walk(ESP_IDF_SIM_DIR):
+            for fname in files:
+                if fname.endswith(_SOURCE_EXTS):
+                    fpath = os.path.join(root, fname)
+                    newest = max(newest, os.path.getmtime(fpath))
+    return newest
 
 
 def discover_tests() -> List[Dict[str, Any]]:
-    """Memindai folder testing/*/ yang memiliki meta.json + lib*.so + diagram.json."""
+    """Memindai folder testing/*/ yang memiliki meta.json + (lib*.so atau Makefile)."""
     items: List[Dict[str, Any]] = []
     if not os.path.isdir(TESTING_DIR):
         return items
@@ -42,8 +73,9 @@ def discover_tests() -> List[Dict[str, Any]]:
                 meta = json.load(f)
             lib_file = meta.get("lib", f"lib{name}_fw.so")
             lib_path = os.path.join(tdir, lib_file)
+            makefile_path = os.path.join(tdir, "Makefile")
             diag_path = os.path.join(tdir, "diagram.json")
-            if os.path.isfile(lib_path):
+            if os.path.isfile(lib_path) or os.path.isfile(makefile_path):
                 items.append({
                     "id": meta.get("id", name),
                     "mode": f"testing/{meta.get('id', name)}",
@@ -70,20 +102,101 @@ class SimSession:
         self.mode_name: str = "Firmware Utama (E-Nose 4 Kanal)"
         self.last_diagram: Optional[Dict[str, Any]] = None
         self.main_diagram: Optional[Dict[str, Any]] = None
+        self.active_lib_path: str = DEFAULT_LIB_PATH
         self.active_default_env: Optional[Dict[str, Any]] = None
         self.active_pid_cfg: Optional[Dict[str, Any]] = None
         self.active_run_owner: Optional[str] = None
         self.last_auto_step_ts: float = 0.0
         self._tft_png_cache: Dict[str, tuple] = {}
+        self._loaded_so_cache: Dict[str, Tuple[float, str]] = {}
+        self._so_gen: int = 0
+        self._train_lock = threading.Lock()
+        self.ml_manager = MLModelManager(os.path.join(TESTING_DIR, "ml_4sensor"))
 
-        self.sim = self._create_sim(DEFAULT_LIB_PATH, {"parts": [], "connections": []})
-        self._emit("SYS", "Serial Monitor 115200 baud siap. Hubungkan kabel lalu klik 'Jalankan' atau pilih menu 'Testing'.")
+        load_path, _, _ = self._ensure_fresh_lib(DEFAULT_LIB_PATH)
+        self.sim = self._create_sim(load_path, {"parts": [], "connections": []})
+        self._emit("SYS", "Serial Monitor 115200 baud siap. Auto-compile & hot-reload aktif - edit .ino lalu klik Reset/Jalankan!")
 
-    def _create_sim(self, lib_path: str, diagram: Dict[str, Any]) -> Esp32Simulator:
-        sim = Esp32Simulator(diagram=diagram, milk_class="baik", lib_path=lib_path, seed=2026)
+    def _http_handler(self, path: str, body: str) -> Tuple[int, str]:
+        if path == "/api/v1/ml_infer":
+            try:
+                payload = json.loads(body) if body else {}
+            except Exception as exc:
+                return (400, json.dumps({"ok": False, "error": f"JSON tidak valid: {exc}"}))
+            res = self.ml_manager.infer(payload)
+            return (200, json.dumps(res, ensure_ascii=False))
+        if hasattr(self, "sim") and self.sim is not None:
+            if self.sim.web_online:
+                return self.sim._default_web_mock(path, body)
+            return (-7, "")
+        return (404, '{"error":"not_found"}')
+
+    def _create_sim(
+        self,
+        lib_path: str,
+        diagram: Dict[str, Any],
+        default_env: Optional[Dict[str, Any]] = None,
+    ) -> Esp32Simulator:
+        sim = Esp32Simulator(
+            diagram=diagram,
+            milk_class="baik",
+            lib_path=lib_path,
+            http_handler=self._http_handler,
+            seed=2026,
+            default_env=default_env,
+        )
         sim.on_log = self._append_fw_log
         sim.web_online = True
         return sim
+
+    def _ensure_fresh_lib(self, lib_path: str, force_build: bool = False) -> Tuple[str, bool, bool]:
+        """
+        Otomatis menjalankan `make` jika berkas sumber (.ino/.cpp/.c/.h) lebih baru daripada .so,
+        lalu menyalin .so ke path berversi unik agar Linux dlopen() benar-benar memuat versi baru.
+        Mengembalikan (path_muat, build_sukses, ada_biner_baru).
+        """
+        dir_path = os.path.dirname(os.path.abspath(lib_path))
+        makefile = os.path.join(dir_path, "Makefile")
+        rel_dir = os.path.relpath(dir_path, ROOT_DIR)
+        so_exists = os.path.isfile(lib_path)
+        so_mtime = os.path.getmtime(lib_path) if so_exists else 0.0
+        src_mtime = _newest_source_mtime(dir_path)
+
+        rebuilt_ok = True
+        need_build = force_build or (not so_exists) or (src_mtime > so_mtime + 1e-3)
+        if need_build and os.path.isfile(makefile):
+            self._emit("BOOT", f"[BUILD] Perubahan kode terdeteksi di {rel_dir}/ -> mengompilasi ulang...")
+            cmd = ["make", "-C", dir_path, "clean", "all"]
+            try:
+                proc = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
+                if proc.returncode != 0:
+                    rebuilt_ok = False
+                    self._emit("ERR", f"[BUILD] Kompilasi {rel_dir}/ GAGAL (kode {proc.returncode}):")
+                    err_text = (proc.stderr or proc.stdout or "").strip()
+                    for ln in err_text.splitlines()[:14]:
+                        if ln.strip():
+                            self._emit("ERR", f"  {ln}")
+                else:
+                    self._emit("INFO", f"[BUILD] Kompilasi {rel_dir}/ berhasil (0 galat) - memuat biner terbaru ke RAM!")
+            except Exception as exc:
+                rebuilt_ok = False
+                self._emit("ERR", f"[BUILD] Gagal menjalankan make di {rel_dir}/: {exc}")
+
+        if not os.path.isfile(lib_path):
+            return (lib_path, False, False)
+
+        new_mtime = os.path.getmtime(lib_path)
+        cached = self._loaded_so_cache.get(lib_path)
+        if cached and abs(cached[0] - new_mtime) < 1e-4 and os.path.isfile(cached[1]):
+            return (cached[1], rebuilt_ok, False)
+
+        # Salin ke nama unik per-generasi agar dlopen() tidak mengembalikan handle cache lama
+        self._so_gen += 1
+        stem = os.path.splitext(os.path.basename(lib_path))[0]
+        copy_path = os.path.join(_HOT_RELOAD_DIR, f"{stem}_g{self._so_gen}.so")
+        shutil.copy2(lib_path, copy_path)
+        self._loaded_so_cache[lib_path] = (new_mtime, copy_path)
+        return (copy_path, rebuilt_ok, True)
 
     def _emit(self, level: str, text: str):
         self.serial_seq += 1
@@ -128,10 +241,12 @@ class SimSession:
                     use_diag = self._load_full_preset()
                 self.main_diagram = use_diag
                 self.last_diagram = use_diag
+                self.active_lib_path = DEFAULT_LIB_PATH
                 self.active_default_env = None
                 self.active_pid_cfg = None
                 self._tft_png_cache.clear()
-                self.sim = self._create_sim(DEFAULT_LIB_PATH, use_diag)
+                load_path, _, _ = self._ensure_fresh_lib(DEFAULT_LIB_PATH)
+                self.sim = self._create_sim(load_path, use_diag)
                 self._emit("BOOT", "--- Pindah ke Firmware Utama (E-Nose 4 Kanal - ESP32-WROOM-32E-N8) ---")
                 self.sim.step(1)
                 snap = self.sim.get_snapshot()
@@ -158,20 +273,148 @@ class SimSession:
 
             self.mode = tinfo["mode"]
             self.mode_name = f"Testing: {tinfo['name']}"
-            self._emit("BOOT", f"--- Memuat Firmware Uji: {tinfo['name']} ({tinfo['mode']}) ---")
-            self._tft_png_cache.clear()
-            self.sim = self._create_sim(tinfo["lib_path"], use_diag)
+            self.active_lib_path = tinfo["lib_path"]
             self.active_default_env = tinfo.get("default_env") if isinstance(tinfo.get("default_env"), dict) else None
             self.active_pid_cfg = None
-            self.sim.reset()
-            if self.active_default_env:
-                self.sim.plant.apply_env(self.active_default_env)
+            self._emit("BOOT", f"--- Memuat Firmware Uji: {tinfo['name']} ({tinfo['mode']}) ---")
+            if self.mode == "testing/ml_4sensor":
+                ml_st = self.ml_manager.get_status()
+                am = ml_st.get("active_model")
+                if am:
+                    self._emit(
+                        "INFO",
+                        f"[ML] Model aktif: {am['name']} ({am['file']}) | {len(ml_st['models'])} model ditemukan di testing/ml_4sensor/"
+                    )
+            self._tft_png_cache.clear()
+            load_path, _, _ = self._ensure_fresh_lib(self.active_lib_path)
+            self.sim = self._create_sim(load_path, use_diag, default_env=self.active_default_env)
             snap = self.sim.get_snapshot()
             out = self._since(cursor)
             out["snapshot"] = snap
+            if self.mode == "testing/ml_4sensor":
+                out["ml_status"] = self.ml_manager.get_status()
             if loaded_diag is not None:
                 out["diagram"] = loaded_diag
             return out
+
+    def get_ml_status(self) -> Dict[str, Any]:
+        with self.lock:
+            return self.ml_manager.get_status()
+
+    def select_ml_model(self, model_id: str, cursor: int = 0) -> Dict[str, Any]:
+        with self.lock:
+            ok, msg = self.ml_manager.select_model(model_id)
+            self._emit("INFO" if ok else "ERR", f"[ML] {msg}")
+            if ok and self.mode == "testing/ml_4sensor" and self.sim.sim_time_s > 0:
+                self.sim.step(1)
+                self._tft_png_cache.clear()
+            out = self._since(cursor)
+            out["ok"] = ok
+            out["message"] = msg
+            out["ml_status"] = self.ml_manager.get_status()
+            out["snapshot"] = self.sim.get_snapshot()
+            return out
+
+    def upload_ml_model(self, filename: str, content_b64: str, cursor: int = 0) -> Dict[str, Any]:
+        with self.lock:
+            try:
+                raw_bytes = base64.b64decode(content_b64 or "", validate=False)
+            except Exception as exc:
+                msg = f"Gagal mendekode file model: {exc}"
+                self._emit("ERR", f"[ML] {msg}")
+                out = self._since(cursor)
+                out["ok"] = False
+                out["message"] = msg
+                out["ml_status"] = self.ml_manager.get_status()
+                out["snapshot"] = self.sim.get_snapshot()
+                return out
+            if len(raw_bytes) > 10 * 1024 * 1024:
+                msg = "Ukuran file model melebihi batas 10 MB."
+                self._emit("ERR", f"[ML] {msg}")
+                out = self._since(cursor)
+                out["ok"] = False
+                out["message"] = msg
+                out["ml_status"] = self.ml_manager.get_status()
+                out["snapshot"] = self.sim.get_snapshot()
+                return out
+            ok, msg, _ = self.ml_manager.save_uploaded_model(filename, raw_bytes)
+            self._emit("INFO" if ok else "ERR", f"[ML] {msg}")
+            if ok and self.mode == "testing/ml_4sensor" and self.sim.sim_time_s > 0:
+                self.sim.step(1)
+                self._tft_png_cache.clear()
+            out = self._since(cursor)
+            out["ok"] = ok
+            out["message"] = msg
+            out["ml_status"] = self.ml_manager.get_status()
+            out["snapshot"] = self.sim.get_snapshot()
+            return out
+
+    def train_ml_models(
+        self,
+        samples_per_class: int = 600,
+        noise_profile: str = "realistic",
+        epochs: int = 90,
+        cursor: int = 0,
+    ) -> Dict[str, Any]:
+        if not self._train_lock.acquire(blocking=False):
+            with self.lock:
+                out = self._since(cursor)
+                out["ok"] = False
+                out["message"] = "Pelatihan model sedang berjalan, harap tunggu selesai."
+                out["ml_status"] = self.ml_manager.get_status()
+                out["snapshot"] = self.sim.get_snapshot()
+                return out
+        try:
+            spc = max(40, min(2000, int(samples_per_class)))
+            ep = max(30, min(200, int(epochs)))
+            prof = str(noise_profile or "realistic").lower()
+            if prof not in ("clean", "realistic", "heavy"):
+                prof = "realistic"
+            with self.lock:
+                self._emit(
+                    "BOOT",
+                    f"[ML-TRAIN] Membangkitkan {spc * 4} sampel ({spc}/kelas, noise={prof}, epoch={ep}) & melatih MLP + LogReg + TFLite...",
+                )
+            from testing.ml_4sensor.train_model import run_training_pipeline
+
+            summary = run_training_pipeline(
+                samples_per_class=spc,
+                noise_profile=prof,
+                epochs=ep,
+                seed=2026,
+                verbose=False,
+            )
+            with self.lock:
+                self.ml_manager.refresh_models()
+                if self.mode == "testing/ml_4sensor" and self.sim.sim_time_s > 0:
+                    self.sim.step(1)
+                    self._tft_png_cache.clear()
+                msg = (
+                    f"Pelatihan selesai ({summary['elapsed_s']}s | {summary['total_samples']} sampel, noise={prof}): "
+                    f"MLP={summary['mlp']['accuracy']*100:.1f}%, "
+                    f"LogReg={summary['logreg']['accuracy']*100:.1f}%, "
+                    f"TFLite={summary['tflite']['accuracy']*100:.1f}% ({summary['tflite']['size_bytes']/1024:.2f} KB)"
+                )
+                self._emit("INFO", f"[ML-TRAIN] {msg}")
+                out = self._since(cursor)
+                out["ok"] = True
+                out["message"] = msg
+                out["training"] = summary
+                out["ml_status"] = self.ml_manager.get_status()
+                out["snapshot"] = self.sim.get_snapshot()
+                return out
+        except Exception as exc:
+            with self.lock:
+                msg = f"Pelatihan model gagal: {exc}"
+                self._emit("ERR", f"[ML-TRAIN] {msg}")
+                out = self._since(cursor)
+                out["ok"] = False
+                out["message"] = msg
+                out["ml_status"] = self.ml_manager.get_status()
+                out["snapshot"] = self.sim.get_snapshot()
+                return out
+        finally:
+            self._train_lock.release()
 
     def _apply_pid_cfg_locked(self, cfg: Dict[str, Any], process_now: bool = True):
         """Mengirim konfigurasi PID ke firmware melalui buffer RX Serial (UART0)."""
@@ -230,6 +473,17 @@ class SimSession:
             if run_owner is not None:
                 self.active_run_owner = run_owner
                 self.last_auto_step_ts = 0.0
+                load_path, _, changed = self._ensure_fresh_lib(self.active_lib_path)
+                if changed:
+                    prev_online = self.sim.web_online
+                    self.sim = self._create_sim(load_path, diagram, default_env=self.active_default_env)
+                    self.sim.web_online = prev_online
+                    if self.active_pid_cfg:
+                        self._apply_pid_cfg_locked(self.active_pid_cfg, process_now=True)
+                    snap = self.sim.get_snapshot()
+                    out = self._since(cursor)
+                    out["snapshot"] = snap
+                    return out
             if (
                 self.mode == "main"
                 and isinstance(diagram, dict)
@@ -254,12 +508,16 @@ class SimSession:
             if run_owner is not None:
                 self.active_run_owner = run_owner
                 self.last_auto_step_ts = time.monotonic()
-            self.sim.load_diagram(diagram, reboot=False)
             self._emit("BOOT", f"--- rst:0x1 (POWERON_RESET) | {self.mode_name} ---")
             self._tft_png_cache.clear()
-            self.sim.reset()
-            if self.active_default_env:
-                self.sim.plant.apply_env(self.active_default_env)
+            load_path, _, changed = self._ensure_fresh_lib(self.active_lib_path)
+            if changed:
+                prev_online = self.sim.web_online
+                self.sim = self._create_sim(load_path, diagram, default_env=self.active_default_env)
+                self.sim.web_online = prev_online
+            else:
+                self.sim.load_diagram(diagram, reboot=False)
+                self.sim.reset(default_env=self.active_default_env)
             if self.active_pid_cfg:
                 self._apply_pid_cfg_locked(self.active_pid_cfg, process_now=True)
             if self.mode == "main":
@@ -393,7 +651,8 @@ class SimSession:
                 self._emit("INFO", "  tutup buka|tutup     - simulasi buka/tutup cawan reed switch")
                 self._emit("INFO", "  trip on|off          - simulasi relai trip panas F5")
                 self._emit("INFO", "  web on|off           - simulasi Wi-Fi/web daring atau luring")
-                self._emit("INFO", "  reset                - reboot ESP32 (fw_setup)")
+                self._emit("INFO", "  build                - paksa kompilasi ulang firmware aktif & hot-reload")
+                self._emit("INFO", "  reset                - reboot ESP32 (otomatis compile ulang jika .ino berubah)")
             elif cmd == "status":
                 snap = self.sim.get_snapshot()
                 fw = snap["firmware"]
@@ -464,12 +723,29 @@ class SimSession:
                 self._emit("INFO", f"Koneksi web server: {'DARING (ONLINE)' if self.sim.web_online else 'LURING (OFFLINE)'}")
             elif cmd in ("set", "pid", "run", "pmax") and self.sim.send_serial(raw.upper(), process_now=True):
                 self._tft_png_cache.clear()
+            elif cmd in ("build", "compile"):
+                self._tft_png_cache.clear()
+                load_path, _, changed = self._ensure_fresh_lib(self.active_lib_path, force_build=True)
+                if changed:
+                    prev_online = self.sim.web_online
+                    cur_diag = diagram or self.last_diagram or {"parts": [], "connections": []}
+                    self.sim = self._create_sim(load_path, cur_diag, default_env=self.active_default_env)
+                    self.sim.web_online = prev_online
+                    if self.active_pid_cfg:
+                        self._apply_pid_cfg_locked(self.active_pid_cfg, process_now=True)
+                    if self.mode == "main":
+                        self.sim.step(1)
             elif cmd == "reset":
                 self._emit("BOOT", f"--- rst:0x3 (SW_RESET) | {self.mode_name} ---")
                 self._tft_png_cache.clear()
-                self.sim.reset()
-                if self.active_default_env:
-                    self.sim.plant.apply_env(self.active_default_env)
+                load_path, _, changed = self._ensure_fresh_lib(self.active_lib_path)
+                if changed:
+                    prev_online = self.sim.web_online
+                    cur_diag = diagram or self.last_diagram or {"parts": [], "connections": []}
+                    self.sim = self._create_sim(load_path, cur_diag, default_env=self.active_default_env)
+                    self.sim.web_online = prev_online
+                else:
+                    self.sim.reset(default_env=self.active_default_env)
                 if self.active_pid_cfg:
                     self._apply_pid_cfg_locked(self.active_pid_cfg, process_now=True)
                 if self.mode == "main":
@@ -543,6 +819,9 @@ class WiringHandler(BaseHTTPRequestHandler):
             with open(PRESET_FULL_PATH, "r", encoding="utf-8") as f:
                 self._send_json(json.load(f))
             return
+        if path_only == "/api/ml/models":
+            self._send_json(SESSION.get_ml_status())
+            return
         if self.path == "/api/testing/list":
             tests = [
                 {"id": t["id"], "mode": t["mode"], "name": t["name"], "description": t["description"]}
@@ -561,6 +840,8 @@ class WiringHandler(BaseHTTPRequestHandler):
                 }
                 if SESSION.last_diagram and SESSION.last_diagram.get("parts"):
                     payload["diagram"] = SESSION.last_diagram
+                if SESSION.mode == "testing/ml_4sensor":
+                    payload["ml_status"] = SESSION.ml_manager.get_status()
                 self._send_json(payload)
             return
         self._send_json({"error": "Not found"}, status=404)
@@ -622,6 +903,21 @@ class WiringHandler(BaseHTTPRequestHandler):
         if self.path == "/api/sim/pid":
             pid_cfg = body.get("pid", {})
             self._send_json(SESSION.update_pid(pid_cfg, cursor=cursor))
+            return
+        if self.path == "/api/ml/select":
+            model_id = str(body.get("model_id", ""))
+            self._send_json(SESSION.select_ml_model(model_id, cursor=cursor))
+            return
+        if self.path == "/api/ml/upload":
+            filename = str(body.get("filename", ""))
+            content_b64 = str(body.get("content_b64", ""))
+            self._send_json(SESSION.upload_ml_model(filename, content_b64, cursor=cursor))
+            return
+        if self.path == "/api/ml/train":
+            spc = int(body.get("samples_per_class", 600))
+            prof = str(body.get("noise_profile", "realistic"))
+            ep = int(body.get("epochs", 90))
+            self._send_json(SESSION.train_ml_models(spc, prof, ep, cursor=cursor))
             return
         self._send_json({"error": "Not found"}, status=404)
 

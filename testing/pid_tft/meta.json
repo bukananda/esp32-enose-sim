@@ -4,8 +4,11 @@
   "description": "Kontroler suhu PID penuh (Kp/Ki/Kd + grafik tren real-time di TFT 4.0 inci ST7796S) dengan panel konfigurasi suhu target khusus di kanan kanvas",
   "lib": "libpid_tft_fw.so",
   "default_env": {
+    "gas_mode": "pneumatic",
+    "preset": "baik",
     "t_ambient_c": 22.0,
     "t_milk_c": 22.0,
-    "env_rh_pct": 65.0
+    "t_cell_c": 22.0,
+    "rh_pct": 65.0
   }
 }

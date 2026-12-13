@@ -1,0 +1,14 @@
+{
+  "id": "pid_cell_tft",
+  "name": "Uji PID Heater Cell + Layar TFT ST7796S (SHT31)",
+  "description": "Kontroler suhu PID penuh untuk ruang sel sensor & anti-kondensasi SHT31 dengan grafik tren T_sel + RH_sel di TFT ST7796S dan panel kanan khusus",
+  "lib": "libpid_cell_tft_fw.so",
+  "default_env": {
+    "gas_mode": "pneumatic",
+    "preset": "baik",
+    "t_ambient_c": 22.0,
+    "t_milk_c": 22.0,
+    "t_cell_c": 22.0,
+    "rh_pct": 78.0
+  }
+}

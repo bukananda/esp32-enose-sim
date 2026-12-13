@@ -197,6 +197,14 @@ class NetlistEngine:
                     self.plant.heater_plate.apply_config(phys_cfg)
                 else:
                     self.plant.heater_cell.apply_config(phys_cfg)
+            elif t == "air-pump":
+                self.plant.air_pump.apply_config(p["attrs"])
+            elif t == "solenoid-valve":
+                role = str(p["attrs"].get("role", "v1")).lower()
+                if role == "v1":
+                    self.plant.valve_v1.apply_config(p["attrs"])
+                else:
+                    self.plant.valve_v2.apply_config(p["attrs"])
 
         # Segarkan telemetri PSU -> F5 -> HeaterPlate & HeaterCell agar langsung mutakhir saat diedit
         v12_cur = self.plant.psu.spec.v12_set_v if (self.plant.psu.spec.enabled and not self.plant.psu.ocp_latched_12v) else 0.0
@@ -813,7 +821,18 @@ class NetlistEngine:
                 pwr_ok = self._is_on_rail(pid, "12V", "12V", rails) and self._is_on_rail(pid, "GND", "GND", rails)
                 on = (g is not None) and pwr_ok and (self.gpio_out.get(g, 0) == 1)
                 pump_on = pump_on or on
-                actuators_view[pid] = {"type": t, "wired": (g is not None) and pwr_ok, "on": on}
+                ap_st = self.plant.air_pump.last_telemetry
+                actuators_view[pid] = {
+                    "type": t,
+                    "wired": (g is not None) and pwr_ok,
+                    "on": on,
+                    "running": bool(ap_st.get("running", False)) and on,
+                    "dead_head": bool(ap_st.get("dead_head", False)) and on,
+                    "flow_lpm": ap_st.get("flow_lpm", 0.0) if on else 0.0,
+                    "pressure_kpa": ap_st.get("pressure_kpa", 0.0) if on else 0.0,
+                    "i_avg_a": ap_st.get("i_avg_a", 0.0) if on else 0.0,
+                    "p_elec_w": ap_st.get("p_elec_w", 0.0) if on else 0.0,
+                }
             elif t == "solenoid-valve":
                 g = self._connected_esp_gpio(pid, "CTRL")
                 pwr_ok = self._is_on_rail(pid, "12V", "12V", rails) and self._is_on_rail(pid, "GND", "GND", rails)
@@ -821,9 +840,20 @@ class NetlistEngine:
                 role = str(p["attrs"].get("role", "v1")).lower()
                 if role == "v1":
                     v1_on = v1_on or on
+                    v_st = self.plant.valve_v1.last_telemetry
                 else:
                     v2_on = v2_on or on
-                actuators_view[pid] = {"type": t, "role": role, "wired": (g is not None) and pwr_ok, "on": on}
+                    v_st = self.plant.valve_v2.last_telemetry
+                actuators_view[pid] = {
+                    "type": t,
+                    "role": role,
+                    "wired": (g is not None) and pwr_ok,
+                    "on": on,
+                    "is_open": bool(v_st.get("is_open", False)),
+                    "flow_lpm": v_st.get("flow_lpm", 0.0),
+                    "p_coil_w": v_st.get("p_coil_w", 0.0),
+                    "t_coil_c": v_st.get("t_coil_c", 22.0),
+                }
             elif t == "power-relay":
                 rel = self.power_relays.get(p["id"])
                 if rel is not None:
@@ -886,8 +916,10 @@ class NetlistEngine:
         relays_view: Dict[str, Dict[str, Any]] = {}
         relay_plate_r = 0.0
         relay_cell_r = 0.0
+        relay_pneu_r = 0.0
         hp_net = None
         hc_net = None
+        pneu_nets: Set[str] = set()
         for hpid, hp_part in self.parts.items():
             if hp_part["type"] == "heater-mosfet":
                 hrole = str(hp_part["attrs"].get("role", "plate")).lower()
@@ -895,6 +927,10 @@ class NetlistEngine:
                     hp_net = self.net_of(hpid, "12V")
                 else:
                     hc_net = self.net_of(hpid, "12V")
+            elif hp_part["type"] in ("air-pump", "solenoid-valve"):
+                pn = self.net_of(hpid, "12V")
+                if pn:
+                    pneu_nets.add(pn)
         for pid, rel in self.power_relays.items():
             if pid not in self.parts:
                 continue
@@ -905,8 +941,11 @@ class NetlistEngine:
                 relay_plate_r += rel.spec.contact_r_ohm
             if hc_net and act_net == hc_net:
                 relay_cell_r += rel.spec.contact_r_ohm
+            if act_net and act_net in pneu_nets:
+                relay_pneu_r += rel.spec.contact_r_ohm
         self.plant.extra_series_r_ohm = relay_plate_r
         self.plant.extra_cell_series_r_ohm = relay_cell_r
+        self.plant.extra_pneu_series_r_ohm = relay_pneu_r
 
         return {
             "plate_duty": plate_duty,
@@ -923,6 +962,10 @@ class NetlistEngine:
             "relay_f5": self.plant.relay_f5.get_status(),
             "heater_plate": self.plant.heater_plate.get_status(),
             "heater_cell": self.plant.heater_cell.get_status(),
+            "air_pump": self.plant.air_pump.last_telemetry,
+            "valve_v1": self.plant.valve_v1.last_telemetry,
+            "valve_v2": self.plant.valve_v2.last_telemetry,
+            "pneumatics": self.plant.last_pneumatics,
             "lcd_powered": self.lcd_powered,
             "lcd_lines": list(self.lcd_lines),
             "tft_displays": tft_view,

@@ -1,0 +1,88 @@
+{
+  "name": "E-Nose 4-Sensor TensorFlow Lite (TFL3)",
+  "description": "Model biner TensorFlow Lite FlatBuffers TFL3 (3752 byte / 3.7 KB), FC(10->24, ReLU)->FC(24->12, ReLU)->FC(12->4)->Softmax terlatih pada 160 sampel (noise 'heavy').",
+  "classes": [
+    "Bersih",
+    "Baik",
+    "Marjinal",
+    "Buruk"
+  ],
+  "feature_names": [
+    "mq135_log_rs_r0",
+    "mq3b_log_rs_r0",
+    "tgs2602_log_rs_r0",
+    "tgs2620_log_rs_r0",
+    "ratio_mq135_mq3b",
+    "ratio_tgs2602_tgs2620",
+    "ratio_mq135_tgs2602",
+    "ratio_mq3b_tgs2620",
+    "t_cell_c",
+    "rh_cell_pct"
+  ],
+  "metrics": {
+    "accuracy": 0.7188,
+    "macro_f1": 0.7139,
+    "test_samples": 32,
+    "confusion_matrix": [
+      [
+        8,
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        5,
+        1,
+        1
+      ],
+      [
+        0,
+        1,
+        4,
+        3
+      ],
+      [
+        0,
+        0,
+        2,
+        6
+      ]
+    ],
+    "per_class": [
+      {
+        "class": "Bersih",
+        "precision": 0.8889,
+        "recall": 1.0,
+        "f1": 0.9412,
+        "support": 8
+      },
+      {
+        "class": "Baik",
+        "precision": 0.8333,
+        "recall": 0.625,
+        "f1": 0.7143,
+        "support": 8
+      },
+      {
+        "class": "Marjinal",
+        "precision": 0.5714,
+        "recall": 0.5,
+        "f1": 0.5333,
+        "support": 8
+      },
+      {
+        "class": "Buruk",
+        "precision": 0.6,
+        "recall": 0.75,
+        "f1": 0.6667,
+        "support": 8
+      }
+    ],
+    "train_samples": 128,
+    "total_samples": 160,
+    "samples_per_class": 40,
+    "size_bytes": 3752,
+    "noise_profile": "heavy"
+  }
+}

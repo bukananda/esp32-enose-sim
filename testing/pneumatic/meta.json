@@ -1,0 +1,14 @@
+{
+  "id": "pneumatic",
+  "name": "Uji Pneumatik (Pompa 12V + Katup Solenoid V1/V2)",
+  "description": "Uji fisika pompa diafragma 12V (kurva P-Q, buntu/dead-head), katup solenoid V1 (Bilas) & V2 (Sampling), relai daya seri, dan respons gas MQ-135",
+  "lib": "libpneumatic_fw.so",
+  "default_env": {
+    "gas_mode": "pneumatic",
+    "preset": "buruk",
+    "t_ambient_c": 22.0,
+    "t_milk_c": 30.0,
+    "t_cell_c": 22.0,
+    "rh_pct": 65.0
+  }
+}

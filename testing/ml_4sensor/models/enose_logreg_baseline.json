@@ -1,0 +1,213 @@
+{
+  "name": "E-Nose 4-Sensor Logistic Regression (Baseline)",
+  "model_type": "logistic_regression",
+  "version": "1.1.0",
+  "description": "Softmax Logistic Regression (10->4) terlatih pada 160 sampel (40/kelas), noise 'heavy'.",
+  "classes": [
+    "Bersih",
+    "Baik",
+    "Marjinal",
+    "Buruk"
+  ],
+  "feature_names": [
+    "mq135_log_rs_r0",
+    "mq3b_log_rs_r0",
+    "tgs2602_log_rs_r0",
+    "tgs2620_log_rs_r0",
+    "ratio_mq135_mq3b",
+    "ratio_tgs2602_tgs2620",
+    "ratio_mq135_tgs2602",
+    "ratio_mq3b_tgs2620",
+    "t_cell_c",
+    "rh_cell_pct"
+  ],
+  "scaler": {
+    "mean": [
+      -0.408648,
+      -0.631867,
+      -1.172088,
+      -0.700108,
+      0.286888,
+      -0.65832,
+      0.873074,
+      -0.072135,
+      30.015844,
+      65.711135
+    ],
+    "scale": [
+      0.329062,
+      0.523794,
+      0.570109,
+      0.485398,
+      0.222493,
+      0.195133,
+      0.313826,
+      0.132123,
+      7.48828,
+      14.071702
+    ]
+  },
+  "coef": [
+    [
+      0.333433,
+      0.799002,
+      1.437876,
+      0.882812,
+      -1.836454,
+      1.287293,
+      -1.49932,
+      -0.564843,
+      1.123491,
+      -0.828534
+    ],
+    [
+      1.276443,
+      0.856382,
+      0.7728,
+      0.729477,
+      -0.285096,
+      -0.210173,
+      0.686547,
+      0.205311,
+      0.088381,
+      0.093849
+    ],
+    [
+      -0.136946,
+      -0.565286,
+      -0.696983,
+      -0.508414,
+      0.386529,
+      0.623094,
+      0.803848,
+      0.425077,
+      -0.528993,
+      -0.161045
+    ],
+    [
+      -1.119175,
+      -1.609086,
+      -0.74884,
+      -1.624258,
+      1.015597,
+      -0.617452,
+      0.46082,
+      -0.745046,
+      -0.521055,
+      0.408684
+    ]
+  ],
+  "intercept": [
+    -1.786809,
+    0.638712,
+    1.732411,
+    -0.917763
+  ],
+  "metrics": {
+    "accuracy": 0.75,
+    "macro_f1": 0.7484,
+    "test_samples": 32,
+    "confusion_matrix": [
+      [
+        8,
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        5,
+        2,
+        0
+      ],
+      [
+        0,
+        1,
+        5,
+        2
+      ],
+      [
+        0,
+        0,
+        2,
+        6
+      ]
+    ],
+    "per_class": [
+      {
+        "class": "Bersih",
+        "precision": 0.8889,
+        "recall": 1.0,
+        "f1": 0.9412,
+        "support": 8
+      },
+      {
+        "class": "Baik",
+        "precision": 0.8333,
+        "recall": 0.625,
+        "f1": 0.7143,
+        "support": 8
+      },
+      {
+        "class": "Marjinal",
+        "precision": 0.5556,
+        "recall": 0.625,
+        "f1": 0.5882,
+        "support": 8
+      },
+      {
+        "class": "Buruk",
+        "precision": 0.75,
+        "recall": 0.75,
+        "f1": 0.75,
+        "support": 8
+      }
+    ],
+    "train_samples": 128,
+    "epochs": 90,
+    "noise_profile": "heavy",
+    "total_samples": 160,
+    "samples_per_class": 40
+  },
+  "dataset": {
+    "noise_profile": "heavy",
+    "noise_config": {
+      "name": "heavy",
+      "enable_overlap": true,
+      "log_sigma_global": 0.46,
+      "log_sigma_gas": 0.28,
+      "enable_interference": true,
+      "interference_prob": 0.32,
+      "enable_transient": true,
+      "transient_prob": 0.45,
+      "transient_min_frac": 0.55,
+      "enable_r0_drift": true,
+      "r0_drift_std": 0.15,
+      "enable_elec_env_noise": true,
+      "v_adc_noise_mv": 20.0,
+      "v_supply_ripple_std": 0.025,
+      "sht_temp_noise_c": 0.9,
+      "sht_rh_noise_pct": 3.5
+    },
+    "samples_per_class": 40,
+    "total_samples": 160,
+    "classes": [
+      "Bersih",
+      "Baik",
+      "Marjinal",
+      "Buruk"
+    ],
+    "feature_names": [
+      "mq135_log_rs_r0",
+      "mq3b_log_rs_r0",
+      "tgs2602_log_rs_r0",
+      "tgs2620_log_rs_r0",
+      "ratio_mq135_mq3b",
+      "ratio_tgs2602_tgs2620",
+      "ratio_mq135_tgs2602",
+      "ratio_mq3b_tgs2620",
+      "t_cell_c",
+      "rh_cell_pct"
+    ]
+  }
+}

@@ -293,9 +293,16 @@ COMPONENT_CATALOG: Dict[str, Dict[str, Any]] = {
     "air-pump": {
         "name": "Pompa Udara Diafragma 12V",
         "category": "Aktuator",
-        "width": 112,
-        "height": 64,
-        "default_attrs": {"label": "POMPA"},
+        "width": 124,
+        "height": 68,
+        "default_attrs": {
+            "label": "POMPA",
+            "rated_voltage_v": 12.0,
+            "rated_current_a": 0.35,
+            "q_max_lpm": 2.0,
+            "p_max_kpa": 60.0,
+            "tubing_resistance_kpa_lpm": 12.0,
+        },
         "pins": [
             {"id": "CTRL", "label": "CTRL", "x": 0, "y": 18, "kind": "gpio"},
             {"id": "12V",  "label": "12V",  "x": 0, "y": 36, "kind": "pwr_12v"},
@@ -305,9 +312,17 @@ COMPONENT_CATALOG: Dict[str, Dict[str, Any]] = {
     "solenoid-valve": {
         "name": "Katup Solenoid AirTAC 7W",
         "category": "Aktuator",
-        "width": 112,
-        "height": 64,
-        "default_attrs": {"label": "V1", "role": "v1"},
+        "width": 124,
+        "height": 68,
+        "default_attrs": {
+            "label": "V1",
+            "role": "v1",
+            "rated_voltage_v": 12.0,
+            "coil_power_w": 7.0,
+            "orifice_mm": 2.5,
+            "flow_resistance_kpa_lpm": 8.0,
+            "normally_open": False,
+        },
         "pins": [
             {"id": "CTRL", "label": "CTRL", "x": 0, "y": 18, "kind": "gpio"},
             {"id": "12V",  "label": "12V",  "x": 0, "y": 36, "kind": "pwr_12v"},

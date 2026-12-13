@@ -8,6 +8,7 @@
     "preset": "baik",
     "t_ambient_c": 21.0,
     "t_milk_c": 22.0,
+    "t_cell_c": 21.0,
     "rh_pct": 54.0,
     "lid_closed": true,
     "manual_thermal_trip": false

@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "author": "Simulasi ESP32",
+  "editor": "simulasi-esp32",
+  "parts": [
+    {
+      "id": "psu",
+      "type": "dc-psu",
+      "left": 310,
+      "top": 40,
+      "attrs": {
+        "label": "PSU DC",
+        "enabled": true,
+        "v_set_v": 12.0,
+        "i_max_a": 5.0,
+        "r_internal_ohm": 0.08,
+        "ocp_mode": "cc"
+      }
+    },
+    {
+      "id": "relay_pneu",
+      "type": "power-relay",
+      "left": 310,
+      "top": 136,
+      "attrs": {
+        "label": "RELAI_PNEU",
+        "model": "SRD-05VDC-SL-C",
+        "coil_voltage_v": 5.0,
+        "coil_resistance_ohm": 70.0,
+        "contact_r_ohm": 0.05,
+        "max_contact_current_a": 10.0,
+        "active_low": false
+      }
+    },
+    {
+      "id": "btn_mode",
+      "type": "pushbutton",
+      "left": 330,
+      "top": 240,
+      "attrs": { "label": "MODE" }
+    },
+    {
+      "id": "mq135",
+      "type": "mq135",
+      "left": 310,
+      "top": 325,
+      "attrs": { "rl_kohm": 7.87 }
+    },
+    {
+      "id": "esp32",
+      "type": "esp32-wroom-32e",
+      "left": 520,
+      "top": 50,
+      "attrs": { "mcu": "ESP32-WROOM-32E-N8", "flash_mb": 8, "psram": false }
+    },
+    {
+      "id": "pump",
+      "type": "air-pump",
+      "left": 760,
+      "top": 40,
+      "attrs": {
+        "label": "POMPA_12V",
+        "rated_voltage_v": 12.0,
+        "rated_current_a": 0.35,
+        "q_max_lpm": 2.0,
+        "p_max_kpa": 60.0,
+        "tubing_resistance_kpa_lpm": 12.0
+      }
+    },
+    {
+      "id": "valve_v1",
+      "type": "solenoid-valve",
+      "left": 760,
+      "top": 130,
+      "attrs": {
+        "label": "V1_BERSIH",
+        "role": "v1",
+        "rated_voltage_v": 12.0,
+        "coil_power_w": 7.0,
+        "orifice_mm": 2.5,
+        "flow_resistance_kpa_lpm": 8.0,
+        "normally_open": false
+      }
+    },
+    {
+      "id": "valve_v2",
+      "type": "solenoid-valve",
+      "left": 760,
+      "top": 220,
+      "attrs": {
+        "label": "V2_GAS",
+        "role": "v2",
+        "rated_voltage_v": 12.0,
+        "coil_power_w": 7.0,
+        "orifice_mm": 2.5,
+        "flow_resistance_kpa_lpm": 8.0,
+        "normally_open": false
+      }
+    },
+    {
+      "id": "ads1",
+      "type": "ads1115",
+      "left": 760,
+      "top": 315,
+      "attrs": { "address": "0x48" }
+    }
+  ],
+  "connections": [
+    ["psu:VPOS",       "relay_pneu:COM", "#dc2626", [[462, 64], [462, 175]]],
+    ["relay_pneu:NO",  "pump:12V",       "#ef4444", [[474, 154], [474, 16], [738, 16], [738, 76]]],
+    ["relay_pneu:NO",  "valve_v1:12V",   "#ef4444", [[738, 76], [738, 166]]],
+    ["relay_pneu:NO",  "valve_v2:12V",   "#ef4444", [[738, 166], [738, 256]]],
+    ["esp32:GPIO26",   "relay_pneu:IN",  "#0891b2", [[494, 240], [494, 224], [292, 224], [292, 196]]],
+    ["esp32:VIN",      "relay_pneu:VCC", "#f97316", [[494, 360], [494, 424], [278, 424], [278, 154]]],
+    ["esp32:VIN",      "mq135:VH",       "#f97316", [[278, 347], [278, 347]]],
+    ["esp32:VIN",      "mq135:VC",       "#f97316", [[278, 369], [278, 369]]],
+    ["psu:GND",        "esp32:GND1",     "#111827", [[506, 90], [506, 340]]],
+    ["relay_pneu:GND", "esp32:GND1",     "#111827", [[292, 175], [292, 314], [506, 314], [506, 340]]],
+    ["mq135:GND",      "esp32:GND1",     "#111827", [[292, 391], [292, 412], [506, 412], [506, 340]]],
+    ["esp32:GPIO32",   "btn_mode:SIG",   "#2563eb", [[482, 180], [482, 232], [312, 232], [312, 258]]],
+    ["btn_mode:GND",   "esp32:GND1",     "#111827", [[312, 278], [312, 314], [506, 314], [506, 340]]],
+    ["esp32:GPIO27",   "pump:CTRL",      "#0284c7", [[482, 260], [482, 28], [724, 28], [724, 58]]],
+    ["esp32:GPIO14",   "valve_v1:CTRL",  "#7c3aed", [[474, 280], [474, 38], [712, 38], [712, 148]]],
+    ["esp32:GPIO12",   "valve_v2:CTRL",  "#9333ea", [[466, 300], [466, 442], [700, 442], [700, 238]]],
+    ["esp32:GND2",     "pump:GND",       "#111827", [[710, 340], [710, 94]]],
+    ["esp32:GND2",     "valve_v1:GND",   "#111827", [[710, 94], [710, 184]]],
+    ["esp32:GND2",     "valve_v2:GND",   "#111827", [[710, 184], [710, 274]]],
+    ["mq135:OUT",      "ads1:A0",        "#16a34a", [[486, 369], [486, 434], [734, 434], [734, 339]]],
+    ["esp32:3V3",      "ads1:VDD",       "#f97316", [[700, 360], [700, 452], [906, 452], [906, 335]]],
+    ["esp32:GND2",     "ads1:GND",       "#111827", [[710, 340], [710, 462], [916, 462], [916, 355]]],
+    ["esp32:GND2",     "ads1:ADDR",      "#111827", [[916, 355], [916, 415]]],
+    ["esp32:GPIO21",   "ads1:SDA",       "#2563eb", [[748, 160], [748, 304], [926, 304], [926, 375]]],
+    ["esp32:GPIO22",   "ads1:SCL",       "#7c3aed", [[754, 100], [754, 296], [936, 296], [936, 395]]]
+  ]
+}

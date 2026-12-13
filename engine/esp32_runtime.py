@@ -77,6 +77,7 @@ class Esp32Simulator:
         lib_path: str = DEFAULT_LIB_PATH,
         http_handler: Optional[Callable[[str, str], Tuple[int, str]]] = None,
         seed: int = 2026,
+        default_env: Optional[Dict[str, Any]] = None,
     ):
         self.lib_path = lib_path
         self.plant = MilkPlant(milk_class=milk_class, seed=seed)
@@ -110,7 +111,7 @@ class Esp32Simulator:
 
         self._callbacks = self._build_callbacks()
         self._lib.hal_sim_bind(ctypes.byref(self._callbacks))
-        self.reset(milk_class=milk_class)
+        self.reset(milk_class=milk_class, default_env=default_env)
 
     def _build_callbacks(self) -> HalSimCallbacks:
         def _gpio_config(gpio_num: int, mode: int, pull: int):
@@ -249,7 +250,12 @@ class Esp32Simulator:
         if reboot:
             self.reset()
 
-    def reset(self, milk_class: Optional[str] = None, t_milk_start_c: float = 22.0):
+    def reset(
+        self,
+        milk_class: Optional[str] = None,
+        t_milk_start_c: float = 22.0,
+        default_env: Optional[Dict[str, Any]] = None,
+    ):
         self.sim_time_s = 0
         self.logs.clear()
         self.netlist.pressed_buttons.clear()
@@ -259,6 +265,8 @@ class Esp32Simulator:
         self.netlist.ledc_duty.clear()
         self.netlist.reset_displays()
         self.plant.reset(milk_class=milk_class, t_milk_start_c=t_milk_start_c)
+        if isinstance(default_env, dict):
+            self.plant.apply_env(default_env)
         self._lib.fw_setup()
 
     def send_serial(self, line: str, process_now: bool = False) -> bool:

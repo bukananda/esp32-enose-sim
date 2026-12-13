@@ -108,6 +108,13 @@
   }
   .wire-group:hover .wire-handle,
   .wire-group.selected .wire-handle { opacity: 1; }
+  .wire-wp-dot {
+    fill: #2563eb; stroke: #ffffff; stroke-width: 2px;
+    cursor: move; opacity: 0; transition: opacity 0.12s;
+  }
+  .wire-group:hover .wire-wp-dot,
+  .wire-group.selected .wire-wp-dot { opacity: 1; }
+  .wire-wp-dot:hover { fill: #1d4ed8; }
   .wire-preview {
     fill: none; stroke-width: 3px; stroke-dasharray: 6 4;
     pointer-events: none; stroke-linecap: round;
@@ -361,6 +368,40 @@
     font-family: "JetBrains Mono", Consolas, monospace; line-height: 1.45;
     white-space: pre-line;
   }
+  .env-chamber-box {
+    background: #0f172a; border: 1px solid #334155; border-radius: 7px;
+    padding: 7px 8px; display: flex; flex-direction: column; gap: 5px;
+    color: #e2e8f0;
+  }
+  .env-chamber-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  }
+  .env-chamber-title {
+    font-size: 9.5px; font-weight: 700; color: #94a3b8;
+    text-transform: uppercase; letter-spacing: 0.35px;
+  }
+  #env-pneu-badge {
+    font-size: 9.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
+    background: #1e293b; color: #94a3b8; border: 1px solid #334155;
+    font-family: "JetBrains Mono", Consolas, monospace; white-space: nowrap;
+  }
+  #env-pneu-badge.sample { background: #0c4a6e; color: #7dd3fc; border-color: #0284c7; }
+  #env-pneu-badge.purge  { background: #14532d; color: #86efac; border-color: #16a34a; }
+  #env-pneu-badge.dead   { background: #7f1d1d; color: #fca5a5; border-color: #dc2626; }
+  .ech-row { display: flex; flex-direction: column; gap: 2px; }
+  .ech-top {
+    display: flex; justify-content: space-between; align-items: baseline;
+    font-size: 10px; font-family: "JetBrains Mono", Consolas, monospace;
+  }
+  .ech-lbl { color: #cbd5e1; font-weight: 600; }
+  .ech-val { color: #f8fafc; font-weight: 700; }
+  .ech-track {
+    width: 100%; height: 5px; background: #1e293b; border-radius: 999px; overflow: hidden;
+  }
+  .ech-fill {
+    height: 100%; width: 0%; border-radius: 999px;
+    transition: width 0.25s ease, background-color 0.25s ease;
+  }
 
   /* Panel Inspector Konfigurasi Komponen (kanan atas kanvas, muncul saat klik kiri komponen) */
   #comp-inspector {
@@ -386,6 +427,9 @@
     font-size: 12px; color: #1f2937;
   }
   #pid-panel.visible { display: flex; }
+  #pid-panel.collapsed { width: auto; max-height: none; }
+  #pid-panel.collapsed #pid-body { display: none; }
+  #pid-panel.collapsed #pid-head { border-bottom: none; }
   .pid-chart-wrap {
     background: #0f172a; border: 1px solid #334155; border-radius: 7px;
     padding: 6px 6px 5px; display: flex; flex-direction: column; gap: 4px;
@@ -401,9 +445,11 @@
     width: 100%; height: 132px; display: block; border-radius: 4px;
   }
   #pid-head {
-    display: flex; align-items: center; gap: 7px;
+    display: flex; align-items: center; gap: 7px; cursor: pointer; user-select: none;
     padding: 8px 11px; background: #eff6ff; border-bottom: 1px solid #bfdbfe;
   }
+  #pid-head:hover { background: #dbeafe; }
+  #pid-chevron { color: #1e3a8a; font-size: 11px; margin-left: 2px; }
   #pid-title { font-size: 12.5px; font-weight: 700; color: #1e3a8a; }
   #pid-pill {
     margin-left: auto; font-size: 10.5px; font-weight: 700; color: #166534;
@@ -452,6 +498,175 @@
     background: #0f172a; border-color: #0f172a; color: #ffffff;
   }
   .pid-tune-presets button.active .pt-vals { color: #93c5fd; }
+
+  /* Panel Uji Machine Learning 4 Sensor Bau (kanan atas kanvas, HANYA muncul pada testing/ml_4sensor) */
+  #ml-panel {
+    position: fixed; top: 56px; right: 12px; z-index: 26;
+    width: 326px; max-height: calc(100vh - 265px);
+    background: rgba(255, 255, 255, 0.97);
+    backdrop-filter: blur(8px);
+    border: 1px solid #c7d2fe; border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.13);
+    display: none; flex-direction: column; overflow: hidden;
+    font-size: 12px; color: #1f2937;
+  }
+  #ml-panel.visible { display: flex; }
+  #ml-panel.collapsed { width: auto; max-height: none; }
+  #ml-panel.collapsed #ml-body { display: none; }
+  #ml-panel.collapsed #ml-head { border-bottom: none; }
+  #ml-head {
+    display: flex; align-items: center; gap: 7px; cursor: pointer; user-select: none;
+    padding: 8px 11px; background: #eef2ff; border-bottom: 1px solid #c7d2fe;
+  }
+  #ml-head:hover { background: #e0e7ff; }
+  #ml-title { font-size: 12.5px; font-weight: 700; color: #312e81; }
+  #ml-pill {
+    margin-left: auto; font-size: 10.5px; font-weight: 700; color: #166534;
+    background: #dcfce7; border: 1px solid #86efac; border-radius: 999px;
+    padding: 1px 8px; white-space: nowrap;
+  }
+  #ml-pill.cls-0 { color: #0e7490; background: #cffafe; border-color: #67e8f9; }
+  #ml-pill.cls-1 { color: #166534; background: #dcfce7; border-color: #86efac; }
+  #ml-pill.cls-2 { color: #92400e; background: #fef3c7; border-color: #fcd34d; }
+  #ml-pill.cls-3 { color: #991b1b; background: #fee2e2; border-color: #fca5a5; }
+  #ml-pill.err   { color: #991b1b; background: #fee2e2; border-color: #fca5a5; }
+  #ml-chevron { color: #312e81; font-size: 11px; margin-left: 2px; }
+  #ml-body {
+    padding: 9px 11px 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+  }
+  .ml-select-row { display: flex; gap: 5px; align-items: center; }
+  #ml-model-select {
+    flex: 1; min-width: 0; padding: 5px 7px; font-size: 11.5px; font-weight: 600;
+    border: 1px solid #cbd5e1; border-radius: 6px; background: #ffffff; color: #0f172a;
+    outline: none;
+  }
+  #ml-model-select:focus { border-color: #4f46e5; }
+  .ml-btn-row { display: flex; gap: 5px; margin-top: 5px; }
+  .ml-btn {
+    flex: 1; padding: 5px 8px; font-size: 11px; font-weight: 600; border-radius: 6px;
+    border: 1px solid #cbd5e1; background: #ffffff; color: #334155; cursor: pointer;
+    text-align: center;
+  }
+  .ml-btn:hover { background: #f1f5f9; border-color: #94a3b8; }
+  .ml-btn.primary { background: #4f46e5; border-color: #4338ca; color: #ffffff; }
+  .ml-btn.primary:hover { background: #4338ca; }
+  .ml-hint {
+    font-size: 10px; color: #64748b; line-height: 1.35; margin-top: 4px;
+    font-family: "JetBrains Mono", Consolas, monospace;
+    overflow-wrap: anywhere; word-break: break-word;
+  }
+  .ml-hero {
+    background: #0f172a; color: #e2e8f0; border: 1px solid #334155; border-radius: 8px;
+    padding: 8px 10px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .ml-hero-top {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 6px;
+  }
+  #ml-pred-label {
+    font-size: 18px; font-weight: 800; letter-spacing: 0.4px; color: #4ade80;
+    font-family: "JetBrains Mono", Consolas, monospace;
+  }
+  #ml-pred-meta {
+    font-size: 10px; color: #94a3b8; font-family: "JetBrains Mono", Consolas, monospace;
+    text-align: right;
+  }
+  .ml-prob-row { display: flex; flex-direction: column; gap: 2px; }
+  .ml-prob-lbl {
+    display: flex; justify-content: space-between; font-size: 10.5px; color: #cbd5e1;
+    font-family: "JetBrains Mono", Consolas, monospace;
+  }
+  .ml-prob-track {
+    height: 6px; background: #1e293b; border-radius: 999px; overflow: hidden;
+  }
+  .ml-prob-fill {
+    height: 100%; width: 0%; border-radius: 999px; transition: width 0.2s ease;
+  }
+  .ml-sensor-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 5px;
+  }
+  .ml-scard {
+    background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 5px 7px;
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .ml-scard-top {
+    display: flex; justify-content: space-between; font-size: 10.5px; font-weight: 700; color: #1e293b;
+  }
+  .ml-scard-val {
+    font-size: 10px; color: #475569; font-family: "JetBrains Mono", Consolas, monospace;
+  }
+  .ml-scard-bar { height: 4px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-top: 2px; }
+  .ml-scard-fill { height: 100%; width: 0%; border-radius: 999px; transition: width 0.2s ease; }
+  .ml-metrics-card {
+    background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 7px; padding: 7px 8px;
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .ml-kpi-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  .ml-kpi {
+    background: #ffffff; border: 1px solid #e2e8f0; border-radius: 5px; padding: 4px 5px;
+    text-align: center;
+  }
+  .ml-kpi .k-lbl { font-size: 9px; color: #64748b; text-transform: uppercase; font-weight: 600; }
+  .ml-kpi .k-val {
+    font-size: 12px; font-weight: 800; color: #312e81;
+    font-family: "JetBrains Mono", Consolas, monospace;
+  }
+  .ml-cm-table {
+    width: 100%; border-collapse: collapse; font-size: 9.5px;
+    font-family: "JetBrains Mono", Consolas, monospace;
+  }
+  .ml-cm-table th, .ml-cm-table td {
+    border: 1px solid #e2e8f0; padding: 2px 3px; text-align: center;
+  }
+  .ml-cm-table th { background: #eef2ff; color: #312e81; font-weight: 700; }
+  .ml-cm-table td.diag { background: #dcfce7; color: #166534; font-weight: 700; }
+  .ml-cm-table td.errv { background: #fee2e2; color: #991b1b; font-weight: 700; }
+  .ml-train-card {
+    background: #f8fafc; border: 1px solid #c7d2fe; border-radius: 7px; padding: 8px 9px;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .ml-train-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 6px;
+  }
+  .ml-train-total {
+    font-size: 10px; font-weight: 700; color: #4338ca; white-space: nowrap; flex-shrink: 0;
+    background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 999px; padding: 1px 7px;
+    font-family: "JetBrains Mono", Consolas, monospace;
+  }
+  .ml-train-row {
+    display: flex; align-items: center; gap: 6px;
+  }
+  .ml-train-row input[type="range"] { flex: 1; accent-color: #4f46e5; cursor: pointer; }
+  .ml-train-row input[type="number"] {
+    width: 62px; padding: 3px 5px; font-size: 11px; font-weight: 700; text-align: right;
+    border: 1px solid #cbd5e1; border-radius: 5px; background: #ffffff; color: #0f172a;
+    font-family: "JetBrains Mono", Consolas, monospace;
+  }
+  .ml-chip-row {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+  }
+  .ml-chip-row.noise-3 { grid-template-columns: repeat(3, 1fr); }
+  .ml-chip {
+    padding: 3px 4px; font-size: 10px; font-weight: 600; border-radius: 5px;
+    border: 1px solid #cbd5e1; background: #ffffff; color: #334155; cursor: pointer;
+    text-align: center;
+  }
+  .ml-chip:hover { background: #eef2ff; border-color: #818cf8; }
+  .ml-chip.active { background: #312e81; border-color: #312e81; color: #ffffff; }
+  .ml-train-foot { display: flex; gap: 5px; align-items: center; }
+  #ml-train-epochs {
+    width: 78px; padding: 5px 5px; font-size: 11px; font-weight: 600;
+    border: 1px solid #cbd5e1; border-radius: 6px; background: #ffffff; color: #0f172a;
+  }
+  #ml-btn-train {
+    flex: 1; padding: 6px 8px; font-size: 11px; font-weight: 700; border-radius: 6px;
+    border: 1px solid #4338ca; background: #4f46e5; color: #ffffff; cursor: pointer;
+  }
+  #ml-btn-train:hover:not(:disabled) { background: #4338ca; }
+  #ml-btn-train:disabled { opacity: 0.65; cursor: wait; }
+  #ml-train-status {
+    font-size: 10px; color: #475569; line-height: 1.35;
+    font-family: "JetBrains Mono", Consolas, monospace;
+  }
   #insp-head {
     display: flex; align-items: center; gap: 7px;
     padding: 8px 11px; background: #fff7ed; border-bottom: 1px solid #fed7aa;
@@ -578,13 +793,21 @@
       </div>
     </div>
 
+    <div class="env-chamber-box" id="env-chamber-box">
+      <div class="env-chamber-head">
+        <span class="env-chamber-title">Kondisi Aktual (Sel &amp; Susu)</span>
+        <span id="env-pneu-badge">DIAM · 0.00L/m</span>
+      </div>
+      <div id="env-chamber-bars"></div>
+    </div>
+
     <div>
-      <div class="env-sec-title">Konsentrasi Gas Udara (ppm)</div>
+      <div class="env-sec-title">Input Sumber Gas Sampel (ppm)</div>
       <div id="env-gas-list"></div>
     </div>
 
     <div>
-      <div class="env-sec-title">Suhu &amp; Kelembapan</div>
+      <div class="env-sec-title">Input Suhu Awal &amp; Udara Luar</div>
       <div id="env-th-list"></div>
     </div>
 
@@ -602,17 +825,18 @@
 </div>
 
 <div id="pid-panel">
-  <div id="pid-head">
+  <div id="pid-head" title="Klik untuk minimize / perbesar panel konfigurasi PID">
     <span id="pid-title">Konfigurasi Suhu PID</span>
     <span id="pid-pill">PID ON · 40.0°C</span>
+    <span id="pid-chevron">&#9652;</span>
   </div>
   <div id="pid-body">
     <div id="pid-live">Menunggu telemetri PID...</div>
 
     <div class="pid-chart-wrap">
       <div class="pid-chart-head">
-        <span>Grafik Suhu (°C)</span>
-        <span class="pid-legend">
+        <span id="pid-chart-title">Grafik Suhu (°C)</span>
+        <span class="pid-legend" id="pid-chart-legend">
           <span><i class="pid-dot" style="background:#38bdf8"></i>Susu</span>
           <span><i class="pid-dot" style="background:#fb923c"></i>Pelat</span>
           <span><i class="pid-dot" style="background:#facc15"></i>Target</span>
@@ -623,7 +847,7 @@
     </div>
 
     <div>
-      <div class="env-sec-title">Preset Target Suhu Susu</div>
+      <div class="env-sec-title" id="pid-sp-title">Preset Target Suhu Susu</div>
       <div class="pid-presets" id="pid-presets">
         <button data-sp="30">30°C</button>
         <button data-sp="35">35°C</button>
@@ -660,6 +884,85 @@
     <div class="insp-foot">
       <button id="pid-toggle-btn" class="env-sw ok" style="padding:0 10px;">PID: AKTIF</button>
       <button id="pid-reset-btn" class="insp-btn">Reset Default</button>
+    </div>
+  </div>
+</div>
+
+<div id="ml-panel">
+  <div id="ml-head" title="Klik untuk minimize / perbesar panel uji Machine Learning">
+    <span id="ml-title">Uji ML 4 Sensor Bau</span>
+    <span id="ml-pill" class="cls-1">SIAP</span>
+    <span id="ml-chevron">&#9652;</span>
+  </div>
+  <div id="ml-body">
+    <div>
+      <div class="env-sec-title">Model Machine Learning Aktif</div>
+      <div class="ml-select-row">
+        <select id="ml-model-select" title="Pilih file model ML dari testing/ml_4sensor/"></select>
+      </div>
+      <div class="ml-btn-row">
+        <button id="ml-btn-refresh" class="ml-btn" title="Pindai ulang file model di testing/ml_4sensor/">Segarkan</button>
+        <button id="ml-btn-upload" class="ml-btn primary" title="Unggah file model (.tflite, .json, .py, .pkl, .joblib, .onnx)">+ Unggah Model</button>
+        <input id="ml-file-input" type="file" accept=".tflite,.json,.py,.pkl,.joblib,.onnx" style="display:none" />
+      </div>
+      <div id="ml-model-desc" class="ml-hint">Folder: testing/ml_4sensor/ (.tflite, .json, .py, .pkl, .joblib, .onnx)</div>
+    </div>
+
+    <div class="ml-hero">
+      <div class="ml-hero-top">
+        <span id="ml-pred-label">MENUNGGU</span>
+        <span id="ml-pred-meta">Conf: --% | -- ms</span>
+      </div>
+      <div id="ml-probs-wrap"></div>
+    </div>
+
+    <div>
+      <div class="env-sec-title">Pembacaan 4 Sensor Bau &amp; SHT31</div>
+      <div class="ml-sensor-grid" id="ml-sensor-grid"></div>
+      <div id="ml-sht-line" class="ml-hint" style="margin-top:4px;">SHT31: --.-°C | RH: --.-%</div>
+    </div>
+
+    <div class="ml-metrics-card" id="ml-metrics-card">
+      <div class="env-sec-title" style="margin-bottom:0;">Metrik Evaluasi Model</div>
+      <div class="ml-kpi-row" id="ml-kpi-row"></div>
+      <div id="ml-cm-wrap"></div>
+    </div>
+
+    <div class="ml-train-card" id="ml-train-card">
+      <div class="ml-train-head">
+        <span class="env-sec-title" style="margin-bottom:0;">Bangkitkan Dataset &amp; Latih Ulang</span>
+        <span id="ml-train-total" class="ml-train-total">2.400 sampel</span>
+      </div>
+      <div>
+        <div class="ml-hint" style="margin-top:0;margin-bottom:3px;" id="ml-train-split-info">Sampel per kelas (600/kls -> 1.920 latih / 480 uji)</div>
+        <div class="ml-train-row">
+          <input id="ml-train-spc-slider" type="range" min="50" max="1500" step="50" value="600" />
+          <input id="ml-train-spc-num" type="number" min="40" max="2000" step="20" value="600" title="Jumlah sampel per kelas" />
+        </div>
+      </div>
+      <div class="ml-chip-row" id="ml-train-size-chips">
+        <button type="button" class="ml-chip" data-spc="100">400</button>
+        <button type="button" class="ml-chip" data-spc="300">1.200</button>
+        <button type="button" class="ml-chip active" data-spc="600">2.400</button>
+        <button type="button" class="ml-chip" data-spc="1000">4.000</button>
+      </div>
+      <div>
+        <div class="ml-hint" style="margin-top:0;margin-bottom:3px;">Preset 5 Tahap Noise Sensor:</div>
+        <div class="ml-chip-row noise-3" id="ml-train-noise-chips">
+          <button type="button" class="ml-chip" data-noise="clean">Bersih</button>
+          <button type="button" class="ml-chip active" data-noise="realistic">Realistis</button>
+          <button type="button" class="ml-chip" data-noise="heavy">Berat</button>
+        </div>
+      </div>
+      <div class="ml-train-foot">
+        <select id="ml-train-epochs" title="Jumlah epoch pelatihan">
+          <option value="60">60 ep</option>
+          <option value="90" selected>90 ep</option>
+          <option value="120">120 ep</option>
+        </select>
+        <button type="button" id="ml-btn-train">Latih Ulang Model</button>
+      </div>
+      <div id="ml-train-status">Melatih ulang MLP (JSON), LogReg, dan TFLite (.tflite).</div>
     </div>
   </div>
 </div>
@@ -730,6 +1033,7 @@
   // State interaksi mouse
   let draggingParts = null;   // { items: [{part, origLeft, origTop}], internalWires: [{conn, origWps}], startMouseX, startMouseY, preState, moved }
   let draggingWireSeg = null; // { connIdx, isVertical, wpA, wpB, wps, preState, moved }
+  let draggingWireWp = null;  // { connIdx, wpIdx, wps, preState, moved }
   let panning = null;         // { startClientX, startClientY, origX, origY }
   let marquee = null;         // { startClientX, startClientY, startWorldX, startWorldY, additive, active }
   let wiringStart = null;     // { partId, pinId, key, waypoints }
@@ -737,6 +1041,7 @@
   let selectedWireIdxs = new Set();
   let clipboard = null;       // { parts: [...], connections: [...] }
   let ctxWorldPos = null;
+  let ctxWpTarget = null;     // { connIdx, wpIdx } bila klik kanan tepat di titik waypoint
   let idCounter = 1;
 
   // State Undo / Redo (Ctrl+Z / Ctrl+Y)
@@ -853,6 +1158,37 @@
     return Math.round(v / 10) * 10;
   }
 
+  function transformLocalPoint(px, py, w, h, rot = 0, flipX = false) {
+    const x = flipX ? (w - px) : px;
+    const y = py;
+    const cx = w / 2, cy = h / 2;
+    const dx = x - cx, dy = y - cy;
+    const r = ((Number(rot) || 0) % 360 + 360) % 360;
+    if (r === 90)  return { x: cx - dy, y: cy + dx };
+    if (r === 180) return { x: cx - dx, y: cy - dy };
+    if (r === 270) return { x: cx + dy, y: cy - dx };
+    return { x, y };
+  }
+
+  function transformLocalDir(dx, dy, rot = 0, flipX = false) {
+    const vx = flipX ? -dx : dx;
+    const vy = dy;
+    const r = ((Number(rot) || 0) % 360 + 360) % 360;
+    if (r === 90)  return { dx: -vy, dy: vx };
+    if (r === 180) return { dx: -vx, dy: -vy };
+    if (r === 270) return { dx: vy,  dy: -vx };
+    return { dx: vx, dy: vy };
+  }
+
+  function getPartBounds(part, spec) {
+    const w = spec.width, h = spec.height;
+    const rot = ((Number(part.attrs?.rot) || 0) % 360 + 360) % 360;
+    const cx = part.left + w / 2, cy = part.top + h / 2;
+    const bw = (rot === 90 || rot === 270) ? h : w;
+    const bh = (rot === 90 || rot === 270) ? w : h;
+    return { x1: cx - bw / 2, y1: cy - bh / 2, x2: cx + bw / 2, y2: cy + bh / 2, w: bw, h: bh };
+  }
+
   function getPinWorldPos(pinKey) {
     const [pid, pinId] = pinKey.split(":");
     const part = parts.find(p => p.id === pid);
@@ -861,7 +1197,19 @@
     if (!spec) return null;
     const pin = spec.pins.find(pn => pn.id === pinId);
     if (!pin) return null;
-    return { x: part.left + pin.x, y: part.top + pin.y, pin, part, spec };
+    const rot = Number(part.attrs?.rot) || 0;
+    const flipX = Boolean(part.attrs?.flipX);
+    const tp = transformLocalPoint(pin.x, pin.y, spec.width, spec.height, rot, flipX);
+    const baseDx = pin.x >= spec.width - 2 ? 1 : (pin.x <= 2 ? -1 : 0);
+    const baseDy = baseDx === 0 ? (pin.y >= spec.height - 2 ? 1 : -1) : 0;
+    const td = transformLocalDir(baseDx, baseDy, rot, flipX);
+    return {
+      x: Math.round(part.left + tp.x),
+      y: Math.round(part.top + tp.y),
+      dirX: td.dx,
+      dirY: td.dy,
+      pin, part, spec,
+    };
   }
 
   function pinFillColor(kind) {
@@ -943,23 +1291,34 @@
       return normalizeOrthoPoints(pts);
     }
 
-    const dir1 = (p1.pin && p1.spec) ? (p1.pin.x >= p1.spec.width - 2 ? 1 : -1) : (p2.x >= p1.x ? 1 : -1);
-    const dir2 = (p2.pin && p2.spec) ? (p2.pin.x >= p2.spec.width - 2 ? 1 : -1) : (p1.x >= p2.x ? 1 : -1);
+    const d1x = (typeof p1.dirX === "number") ? p1.dirX : ((p1.pin && p1.spec) ? (p1.pin.x >= p1.spec.width - 2 ? 1 : -1) : (p2.x >= p1.x ? 1 : -1));
+    const d1y = (typeof p1.dirY === "number") ? p1.dirY : 0;
+    const d2x = (typeof p2.dirX === "number") ? p2.dirX : ((p2.pin && p2.spec) ? (p2.pin.x >= p2.spec.width - 2 ? 1 : -1) : (p1.x >= p2.x ? 1 : -1));
+    const d2y = (typeof p2.dirY === "number") ? p2.dirY : 0;
     const stub = 18;
-    const s1x = p1.x + dir1 * stub;
-    const s2x = p2.x + dir2 * stub;
+    const s1x = p1.x + d1x * stub, s1y = p1.y + d1y * stub;
+    const s2x = p2.x + d2x * stub, s2y = p2.y + d2y * stub;
 
-    const pts = [{ x: p1.x, y: p1.y }, { x: s1x, y: p1.y }];
-    if ((dir1 > 0 && s1x <= s2x) || (dir1 < 0 && s1x >= s2x)) {
-      const midX = Math.round((s1x + s2x) / 2);
-      pts.push({ x: midX, y: p1.y }, { x: midX, y: p2.y });
-    } else {
-      const midY = Math.abs(p1.y - p2.y) > 24
-        ? Math.round((p1.y + p2.y) / 2)
-        : Math.min(p1.y, p2.y) - 28;
+    const pts = [{ x: p1.x, y: p1.y }, { x: s1x, y: s1y }];
+    if (d1y === 0 && d2y === 0) {
+      if ((d1x > 0 && s1x <= s2x) || (d1x < 0 && s1x >= s2x)) {
+        const midX = Math.round((s1x + s2x) / 2);
+        pts.push({ x: midX, y: s1y }, { x: midX, y: s2y });
+      } else {
+        const midY = Math.abs(s1y - s2y) > 24
+          ? Math.round((s1y + s2y) / 2)
+          : Math.min(s1y, s2y) - 28;
+        pts.push({ x: s1x, y: midY }, { x: s2x, y: midY });
+      }
+    } else if (d1x === 0 && d2x === 0) {
+      const midY = Math.round((s1y + s2y) / 2);
       pts.push({ x: s1x, y: midY }, { x: s2x, y: midY });
+    } else if (d1y !== 0) {
+      pts.push({ x: s1x, y: s2y });
+    } else {
+      pts.push({ x: s2x, y: s1y });
     }
-    pts.push({ x: s2x, y: p2.y }, { x: p2.x, y: p2.y });
+    pts.push({ x: s2x, y: s2y }, { x: p2.x, y: p2.y });
     return normalizeOrthoPoints(pts);
   }
 
@@ -1539,6 +1898,79 @@
         x: w / 2 + 10, y: 50, "text-anchor": "middle", fill: "#6b7280",
         "font-size": 7.5
       }, `Hyst ${Number(part.attrs?.hysteresis_c ?? 3).toFixed(1)}°C`));
+    } else if (t === "air-pump") {
+      // Pompa Udara Diafragma 12V dengan indikator debit (L/min), tekanan (kPa), & peringatan BUNTU
+      const ap = lastSnapshot?.physical?.air_pump || null;
+      const act = lastSnapshot?.physical?.actuators?.[part.id] || null;
+      const run = Boolean(act ? act.running : (ap && ap.running));
+      const dead = Boolean(act ? act.dead_head : (ap && ap.dead_head));
+      const qLpm = Number(act ? act.flow_lpm : (ap ? ap.flow_lpm : 0));
+      const pKpa = Number(act ? act.pressure_kpa : (ap ? ap.pressure_kpa : 0));
+
+      g.appendChild(el("rect", {
+        class: "part-body part-outline", x: 0, y: 0, width: w, height: h, rx: 8,
+        fill: dead ? "#fee2e2" : (run ? "#cffafe" : "#ecfeff"),
+        stroke: dead ? "#dc2626" : (run ? "#0284c7" : "#06b6d4"),
+        "stroke-width": (run || dead) ? 2.1 : 1.6
+      }));
+      // Ikon rotor diafragma mini di pojok kanan atas
+      g.appendChild(el("circle", {
+        cx: w - 15, cy: 14, r: 5.5,
+        fill: dead ? "#ef4444" : (run ? "#0ea5e9" : "#94a3b8"),
+        stroke: "#ffffff", "stroke-width": 1.1
+      }));
+      g.appendChild(el("text", {
+        x: w / 2 + 12, y: 24, "text-anchor": "middle",
+        fill: dead ? "#991b1b" : "#0c4a6e",
+        "font-size": 10, "font-weight": 700
+      }, part.attrs?.label || "POMPA"));
+      g.appendChild(el("text", {
+        x: w / 2 + 12, y: 40, "text-anchor": "middle",
+        fill: dead ? "#dc2626" : (run ? "#0369a1" : "#64748b"),
+        "font-family": "JetBrains Mono, Consolas, monospace",
+        "font-size": 8.5, "font-weight": 700
+      }, dead ? `BUNTU! ${pKpa.toFixed(0)}kPa` : (run ? `${qLpm.toFixed(2)}L/m · ${pKpa.toFixed(0)}kPa` : "DIAM · 0.00L/m")));
+      g.appendChild(el("text", {
+        x: w / 2 + 12, y: 55, "text-anchor": "middle", fill: "#64748b",
+        "font-size": 7.5
+      }, `Maks ${Number(part.attrs?.q_max_lpm ?? 2.0).toFixed(1)}L/m · ${Number(part.attrs?.p_max_kpa ?? 60).toFixed(0)}kPa`));
+    } else if (t === "solenoid-valve") {
+      // Katup Solenoid 2/2-Way 12V 7W dengan status TERBUKA/TERTUTUP & debit aliran nyata
+      const role = String(part.attrs?.role || "v1").toLowerCase();
+      const vObj = (role === "v1") ? lastSnapshot?.physical?.valve_v1 : lastSnapshot?.physical?.valve_v2;
+      const act = lastSnapshot?.physical?.actuators?.[part.id] || null;
+      const isOpen = Boolean(act ? act.is_open : (vObj && vObj.is_open));
+      const qLpm = Number(act ? act.flow_lpm : (vObj ? vObj.flow_lpm : 0));
+      const tCoil = Number(act ? act.t_coil_c : (vObj ? vObj.t_coil_c : 22));
+      const isNO = Boolean(part.attrs?.normally_open);
+
+      g.appendChild(el("rect", {
+        class: "part-body part-outline", x: 0, y: 0, width: w, height: h, rx: 8,
+        fill: isOpen ? "#dcfce7" : "#f5f3ff",
+        stroke: isOpen ? "#16a34a" : "#7c3aed",
+        "stroke-width": isOpen ? 2.1 : 1.6
+      }));
+      // Indikator LED koil
+      g.appendChild(el("circle", {
+        cx: w - 14, cy: 13, r: 4.5,
+        fill: isOpen ? "#22c55e" : "#94a3b8",
+        stroke: "#ffffff", "stroke-width": 1
+      }));
+      g.appendChild(el("text", {
+        x: w / 2 + 12, y: 24, "text-anchor": "middle",
+        fill: isOpen ? "#14532d" : "#4c1d95",
+        "font-size": 9.8, "font-weight": 700
+      }, part.attrs?.label || (role === "v1" ? "V1_BERSIH" : "V2_GAS")));
+      g.appendChild(el("text", {
+        x: w / 2 + 12, y: 40, "text-anchor": "middle",
+        fill: isOpen ? "#15803d" : "#64748b",
+        "font-family": "JetBrains Mono, Consolas, monospace",
+        "font-size": 8.4, "font-weight": 700
+      }, isOpen ? `BUKA · ${qLpm.toFixed(2)}L/m` : `TUTUP (${isNO ? "NO" : "NC"})`));
+      g.appendChild(el("text", {
+        x: w / 2 + 12, y: 55, "text-anchor": "middle", fill: "#64748b",
+        "font-size": 7.4
+      }, `${Number(part.attrs?.coil_power_w ?? 7.0).toFixed(0)}W · Ø${Number(part.attrs?.orifice_mm ?? 2.5).toFixed(1)}mm · ${tCoil.toFixed(0)}°C`));
     } else if (t === "psu-rail") {
       g.appendChild(el("rect", {
         class: "part-body part-outline", x: 0, y: 0, width: w, height: h, rx: 8,
@@ -1595,11 +2027,7 @@
       }, String(subText)));
     }
 
-    // Label ID kecil di atas kotak komponen
-    g.appendChild(el("text", {
-      x: w / 2, y: -6, "text-anchor": "middle", fill: "#4b5563",
-      "font-size": 10, "font-weight": 600, "pointer-events": "none"
-    }, part.id));
+    // Label ID kecil di atas kotak komponen dirender di renderAllParts agar selalu tegak saat rotasi/flip
   }
 
   function renderAllParts() {
@@ -1610,38 +2038,89 @@
       const spec = catalog[part.type];
       if (!spec) continue;
 
+      const w = spec.width, h = spec.height;
+      const rot = ((Number(part.attrs?.rot) || 0) % 360 + 360) % 360;
+      const flipX = Boolean(part.attrs?.flipX);
+
       const g = el("g", {
         class: "part-group" + (selectedPartIds.has(part.id) ? " selected" : "") + (part.locked ? " locked" : ""),
         "data-id": part.id,
         transform: `translate(${part.left}, ${part.top})`,
       });
 
-      renderPartVisual(g, part, spec);
+      // Grup badan visual dengan dukungan rotasi 90° (Ctrl+R) & flip horizontal (Ctrl+F)
+      const bodyG = el("g", { class: "part-body-xform" });
+      if (rot !== 0 || flipX) {
+        const cx = w / 2, cy = h / 2;
+        const sx = flipX ? -1 : 1;
+        bodyG.setAttribute("transform", `translate(${cx}, ${cy}) rotate(${rot}) scale(${sx}, 1) translate(${-cx}, ${-cy})`);
+      }
+      renderPartVisual(bodyG, part, spec);
+
+      // Jaga semua teks di dalam badan komponen tetap terbaca (tidak terbalik cermin saat flipX / rot 180°)
+      if (flipX || rot === 180) {
+        bodyG.querySelectorAll("text").forEach(txt => {
+          const tx = Number(txt.getAttribute("x") || 0);
+          const ty = Number(txt.getAttribute("y") || 0);
+          const partsTf = [];
+          if (flipX) {
+            partsTf.push(`translate(${tx}, 0) scale(-1, 1) translate(${-tx}, 0)`);
+            const anc = txt.getAttribute("text-anchor");
+            if (anc === "start") txt.setAttribute("text-anchor", "end");
+            else if (anc === "end") txt.setAttribute("text-anchor", "start");
+          }
+          if (rot === 180) {
+            partsTf.push(`rotate(180, ${tx}, ${ty - 3})`);
+          }
+          const prevTf = txt.getAttribute("transform");
+          txt.setAttribute("transform", (prevTf ? prevTf + " " : "") + partsTf.join(" "));
+        });
+      }
+      g.appendChild(bodyG);
+
+      // Label ID komponen selalu tegak di atas bounding box setelah rotasi/flip
+      const topY = (rot === 90 || rot === 270) ? (h / 2 - w / 2 - 6) : -6;
+      const rotTag = (rot !== 0 || flipX) ? ` [${rot ? rot + "°" : ""}${rot && flipX ? "·" : ""}${flipX ? "F" : ""}]` : "";
+      g.appendChild(el("text", {
+        x: w / 2, y: topY, "text-anchor": "middle", fill: "#4b5563",
+        "font-size": 10, "font-weight": 600, "pointer-events": "none"
+      }, part.id + rotTag));
 
       // Ikon gembok kecil di sudut kanan atas bila komponen dikunci (Lock/Unlock)
       if (part.locked) {
-        const lk = el("g", { transform: `translate(${spec.width - 15}, 4)`, "pointer-events": "none" });
+        const lkX = (rot === 90 || rot === 270) ? (w / 2 + h / 2 - 15) : (w - 15);
+        const lkY = (rot === 90 || rot === 270) ? (h / 2 - w / 2 + 4) : 4;
+        const lk = el("g", { transform: `translate(${lkX}, ${lkY})`, "pointer-events": "none" });
         lk.appendChild(el("rect", { x: 0, y: 5, width: 10, height: 8, rx: 1.5, fill: "#dc2626", stroke: "#ffffff", "stroke-width": 0.9 }));
         lk.appendChild(el("path", { d: "M 2.5 5 V 3 A 2.5 2.5 0 0 1 7.5 3 V 5", fill: "none", stroke: "#dc2626", "stroke-width": 1.6 }));
         g.appendChild(lk);
       }
 
-      // Render semua pin
+      // Render semua pin pada posisi hasil rotasi & flip (label selalu tegak & mudah dibaca)
       const isDark = darkBgTypes.has(part.type);
       for (const pin of spec.pins) {
         const key = `${part.id}:${pin.id}`;
+        const tp = transformLocalPoint(pin.x, pin.y, w, h, rot, flipX);
+        const baseDx = pin.x >= w - 2 ? 1 : (pin.x <= 2 ? -1 : 0);
+        const baseDy = baseDx === 0 ? (pin.y >= h - 2 ? 1 : -1) : 0;
+        const td = transformLocalDir(baseDx, baseDy, rot, flipX);
+
         const pw = el("g", {
           class: "pin-wrap" + (wiringStart && wiringStart.key === key ? " wiring-src" : ""),
           "data-pin": key,
         });
 
-        // Label pin di dalam badan komponen
-        const onRight = pin.x >= spec.width - 2;
-        const lblX = onRight ? pin.x - 9 : pin.x + 9;
-        const anchor = onRight ? "end" : "start";
+        let lblX = tp.x - td.dx * 9;
+        let lblY = tp.y - td.dy * 10 + 3.2;
+        let anchor = "middle";
+        if (td.dx > 0) anchor = "end";
+        else if (td.dx < 0) anchor = "start";
+        else if (td.dy < 0) lblY = tp.y + 13;
+        else if (td.dy > 0) lblY = tp.y - 7;
+
         pw.appendChild(el("text", {
           class: "pin-label",
-          x: lblX, y: pin.y + 3.2,
+          x: lblX, y: lblY,
           "text-anchor": anchor,
           fill: isDark ? "#e5e7eb" : "#374151",
         }, pin.label));
@@ -1649,13 +2128,13 @@
         // Titik pin fisik + area klik lebar agar mudah diklik mouse
         pw.appendChild(el("circle", {
           class: "pin-dot",
-          cx: pin.x, cy: pin.y, r: 4.8,
+          cx: tp.x, cy: tp.y, r: 4.8,
           fill: pinFillColor(pin.kind),
           stroke: "#ffffff", "stroke-width": 1.4,
         }));
         pw.appendChild(el("circle", {
           class: "pin-hit",
-          cx: pin.x, cy: pin.y, r: 9.5,
+          cx: tp.x, cy: tp.y, r: 9.5,
           fill: "transparent",
         }));
 
@@ -1778,15 +2257,17 @@
       wg.appendChild(el("path", { class: "wire-halo", d }));
       wg.appendChild(el("path", { class: "wire-path", d, stroke: color, "stroke-width": 2.3 }));
 
-      // Segmen tengah kabel yang bisa digeser dengan mouse (vertikal <-> kiri/kanan, horizontal <-> atas/bawah)
-      if (pts.length >= 4) {
-        for (let i = 1; i <= pts.length - 3; i++) {
+      // Seluruh segmen kabel (awal, tengah, maupun akhir) bisa digeser halus dengan mouse!
+      if (pts.length >= 3) {
+        for (let i = 0; i <= pts.length - 2; i++) {
           const a = pts[i], b = pts[i + 1];
           const isVert = Math.abs(a.x - b.x) < 0.5;
           const isHorz = Math.abs(a.y - b.y) < 0.5;
           if (!isVert && !isHorz) continue;
-          if (Math.hypot(b.x - a.x, b.y - a.y) < 10) continue;
+          const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+          if (segLen < 12) continue;
 
+          const endKind = (i === 0) ? "first" : ((i === pts.length - 2) ? "last" : "mid");
           const hitLine = el("line", {
             x1: a.x, y1: a.y, x2: b.x, y2: b.y,
             class: isVert ? "wire-seg-hit-v" : "wire-seg-hit-h",
@@ -1801,9 +2282,16 @@
             draggingWireSeg = {
               connIdx: idx,
               isVertical: isVert,
-              wpA: i - 1,
-              wpB: i,
+              endKind,
+              p1: { x: p1.x, y: p1.y },
+              p2: { x: p2.x, y: p2.y },
+              a: { x: a.x, y: a.y },
+              b: { x: b.x, y: b.y },
+              segLen,
+              wpA: (endKind === "mid") ? (i - 1) : -1,
+              wpB: (endKind === "mid") ? i : -1,
               wps,
+              stubInserted: (endKind === "mid"),
               preState: cloneState(),
               moved: false,
             };
@@ -1817,30 +2305,16 @@
           hitLine.addEventListener("dblclick", (e) => {
             e.stopPropagation();
             if (wiringStart) return;
-            const wpos = clientToWorld(e.clientX, e.clientY);
-            const wps = pts.slice(1, -1).map(pt => [pt.x, pt.y]);
             pushUndo();
-            if (isVert) {
-              const splitY = Math.round(wpos.y / 5) * 5;
-              const x0 = wps[i - 1][0];
-              // Pecah segmen vertikal menjadi belokan baru (bergeser 20 px agar langsung terlihat & bisa diseret)
-              wps.splice(i, 0, [x0, splitY], [x0 + 20, splitY]);
-              wps[i + 2][0] = x0 + 20;
-            } else {
-              const splitX = Math.round(wpos.x / 5) * 5;
-              const y0 = wps[i - 1][1];
-              wps.splice(i, 0, [splitX, y0], [splitX, y0 + 20]);
-              wps[i + 2][1] = y0 + 20;
-            }
-            conn[3] = wps;
+            conn.length = 3;
             clearSelection();
             selectedWireIdxs.add(idx);
             renderAllWires();
-            setStatus("Waypoint belokan baru ditambahkan (seret segmen untuk atur posisi, Ctrl+Z untuk Undo)");
+            setStatus("Jalur kabel dirapikan otomatis (klik kanan kabel untuk Add / Remove / Clear Waypoint)");
           });
           wg.appendChild(hitLine);
 
-          // Titik pegangan kecil di tengah segmen (muncul saat hover/dipilih)
+          // Titik pegangan kecil di tengah setiap segmen (muncul saat hover/dipilih)
           wg.appendChild(el("circle", {
             class: "wire-handle",
             cx: (a.x + b.x) / 2,
@@ -1885,6 +2359,55 @@
           cy: (a.y + b.y) / 2,
           r: 4.2,
         }));
+      }
+
+      // Titik waypoint biru yang bisa diseret bebas (hasil klik ganda pada kabel atau tarikan manual)
+      if (Array.isArray(conn[3]) && conn[3].length > 0) {
+        conn[3].forEach((wp, wpIdx) => {
+          const dot = el("circle", {
+            class: "wire-wp-dot",
+            cx: wp[0],
+            cy: wp[1],
+            r: 5.2,
+          });
+          dot.addEventListener("mousedown", (e) => {
+            if (e.button !== 0 || wiringStart) return;
+            e.stopPropagation();
+            closeContextMenu();
+            clearSelection();
+            selectedWireIdxs.add(idx);
+            draggingWireWp = {
+              connIdx: idx,
+              wpIdx,
+              wps: conn[3].map(pt => [pt[0], pt[1]]),
+              preState: cloneState(),
+              moved: false,
+            };
+            renderSelectionOnly();
+            setStatus("Seret titik waypoint untuk membelokkan kabel (klik ganda titik untuk menghapus)");
+          });
+          dot.addEventListener("contextmenu", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (wiringStart) { cancelWiring(); return; }
+            clearSelection();
+            selectedWireIdxs.add(idx);
+            renderSelectionOnly();
+            ctxWpTarget = { connIdx: idx, wpIdx };
+            openContextMenu(e.clientX, e.clientY);
+          });
+          dot.addEventListener("dblclick", (e) => {
+            e.stopPropagation();
+            if (wiringStart) return;
+            pushUndo();
+            const nextWps = conn[3].filter((_, k) => k !== wpIdx);
+            if (nextWps.length > 0) conn[3] = nextWps;
+            else conn.length = 3;
+            renderAllWires();
+            setStatus("Waypoint dihapus (Ctrl+Z untuk Undo)");
+          });
+          wg.appendChild(dot);
+        });
       }
 
       wg.addEventListener("mousedown", (e) => {
@@ -1933,6 +2456,7 @@
   function renderAll() {
     renderAllParts();
     renderAllWires();
+    if (typeof updateComponentInspector === "function") updateComponentInspector();
   }
 
   /* ==================== Logika Pengkabelan & Edit ==================== */
@@ -2154,6 +2678,134 @@
     setStatus(anyUnlocked ? `${sel.length} komponen dikunci (Locked)` : `${sel.length} komponen dibuka kuncinya (Unlocked)`);
   }
 
+  function rotateSelection(deltaDeg = 90) {
+    const sel = parts.filter(p => selectedPartIds.has(p.id) && !p.locked);
+    if (!sel.length) {
+      setStatus("Pilih komponen (klik kiri) lalu tekan Ctrl+R untuk memutar 90°");
+      return;
+    }
+    pushUndo();
+    const selIds = new Set(sel.map(p => p.id));
+    for (const p of sel) {
+      p.attrs = p.attrs || {};
+      p.attrs.rot = (((Number(p.attrs.rot) || 0) + deltaDeg) % 360 + 360) % 360;
+    }
+    // Auto-route ulang kabel yang tersambung ke komponen yang diputar
+    for (const conn of connections) {
+      const aIn = selIds.has(conn[0].split(":")[0]);
+      const bIn = selIds.has(conn[1].split(":")[0]);
+      if (conn.length > 3 && (aIn || bIn)) conn.length = 3;
+    }
+    renderAll();
+    const rTxt = sel.length === 1 ? `${sel[0].id} diputar -> ${sel[0].attrs.rot}°` : `${sel.length} komponen diputar 90°`;
+    setStatus(`${rTxt} (Ctrl+R putar, Ctrl+F balik, Ctrl+Z undo)`);
+  }
+
+  function flipSelection() {
+    const sel = parts.filter(p => selectedPartIds.has(p.id) && !p.locked);
+    if (!sel.length) {
+      setStatus("Pilih komponen (klik kiri) lalu tekan Ctrl+F untuk membalik horizontal");
+      return;
+    }
+    pushUndo();
+    const selIds = new Set(sel.map(p => p.id));
+    for (const p of sel) {
+      p.attrs = p.attrs || {};
+      p.attrs.flipX = !Boolean(p.attrs.flipX);
+    }
+    for (const conn of connections) {
+      const aIn = selIds.has(conn[0].split(":")[0]);
+      const bIn = selIds.has(conn[1].split(":")[0]);
+      if (conn.length > 3 && (aIn || bIn)) conn.length = 3;
+    }
+    renderAll();
+    const fTxt = sel.length === 1
+      ? `${sel[0].id} ${sel[0].attrs.flipX ? "dibalik (Flip)" : "dikembalikan normal"}`
+      : `${sel.length} komponen dibalik horizontal (Flip)`;
+    setStatus(`${fTxt} (Ctrl+F balik, Ctrl+R putar, Ctrl+Z undo)`);
+  }
+
+  function resetSelectedWires() {
+    if (selectedWireIdxs.size === 0) return;
+    pushUndo();
+    for (const idx of selectedWireIdxs) {
+      if (connections[idx] && connections[idx].length > 3) connections[idx].length = 3;
+    }
+    renderAllWires();
+    setStatus(`Waypoint pada ${selectedWireIdxs.size} kabel dibersihkan (Clear Waypoints)`);
+  }
+
+  function addWaypointOnSelectedWire(worldPos) {
+    if (selectedWireIdxs.size !== 1 || !worldPos) return;
+    const idx = Array.from(selectedWireIdxs)[0];
+    const conn = connections[idx];
+    if (!conn) return;
+    const p1 = getPinWorldPos(conn[0]);
+    const p2 = getPinWorldPos(conn[1]);
+    if (!p1 || !p2) return;
+
+    const pts = getWirePoints(p1, p2, conn[3] || null);
+    const wps = (Array.isArray(conn[3]) && conn[3].length)
+      ? conn[3].map(pt => [pt[0], pt[1]])
+      : pts.slice(1, -1).map(pt => [pt.x, pt.y]);
+    const fullPts = [{ x: p1.x, y: p1.y }, ...wps.map(pt => ({ x: pt[0], y: pt[1] })), { x: p2.x, y: p2.y }];
+
+    // Proyeksikan posisi klik kanan ke segmen terdekat pada kabel
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    let bestX = Math.round(worldPos.x / 5) * 5;
+    let bestY = Math.round(worldPos.y / 5) * 5;
+
+    for (let k = 0; k < fullPts.length - 1; k++) {
+      const a = fullPts[k], b = fullPts[k + 1];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const l2 = dx * dx + dy * dy;
+      const t = l2 > 0 ? Math.max(0, Math.min(1, ((worldPos.x - a.x) * dx + (worldPos.y - a.y) * dy) / l2)) : 0;
+      const px = a.x + t * dx, py = a.y + t * dy;
+      const dist = Math.hypot(worldPos.x - px, worldPos.y - py);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = k;
+        bestX = Math.abs(dx) < 0.5 ? Math.round(a.x) : Math.round(px / 5) * 5;
+        bestY = Math.abs(dy) < 0.5 ? Math.round(a.y) : Math.round(py / 5) * 5;
+      }
+    }
+
+    pushUndo();
+    wps.splice(bestIdx, 0, [bestX, bestY]);
+    conn[3] = wps;
+    renderAllWires();
+    setStatus(`Waypoint ditambahkan di (${bestX}, ${bestY}) - seret titik biru untuk membelokkan kabel`);
+  }
+
+  function removeWaypointOnSelectedWire(worldPos) {
+    if (selectedWireIdxs.size !== 1) return;
+    const idx = Array.from(selectedWireIdxs)[0];
+    const conn = connections[idx];
+    if (!conn || !Array.isArray(conn[3]) || conn[3].length === 0) return;
+
+    let rmIdx = -1;
+    if (ctxWpTarget && ctxWpTarget.connIdx === idx && ctxWpTarget.wpIdx < conn[3].length) {
+      rmIdx = ctxWpTarget.wpIdx;
+    } else if (worldPos) {
+      let bestDist = Infinity;
+      conn[3].forEach((wp, k) => {
+        const d = Math.hypot(worldPos.x - wp[0], worldPos.y - wp[1]);
+        if (d < bestDist) { bestDist = d; rmIdx = k; }
+      });
+    } else {
+      rmIdx = conn[3].length - 1;
+    }
+    if (rmIdx < 0) return;
+
+    pushUndo();
+    const nextWps = conn[3].filter((_, k) => k !== rmIdx);
+    if (nextWps.length > 0) conn[3] = nextWps;
+    else conn.length = 3;
+    renderAllWires();
+    setStatus("Waypoint dihapus (Ctrl+Z untuk Undo)");
+  }
+
   function buildExportSvgString() {
     // Bangun SVG mandiri bersih untuk pilihan saat ini (atau seluruh rangkaian bila tidak ada pilihan)
     const hasSel = selectedPartIds.size > 0 || selectedWireIdxs.size > 0;
@@ -2259,6 +2911,7 @@
 
   function closeContextMenu() {
     ctxMenu.style.display = "none";
+    ctxWpTarget = null;
   }
 
   function openContextMenu(clientX, clientY) {
@@ -2308,6 +2961,18 @@
     addItem("Copy as Image", "", copyAsImage, { disabled: parts.length === 0 });
     addItem("Copy as SVG", "", copyAsSvg, { disabled: parts.length === 0 });
     addItem("Duplicate", "Ctrl+D", duplicateSelection, { disabled: !hasParts });
+    addSep();
+    addItem("Rotate", "Ctrl+R", () => rotateSelection(90), { disabled: !hasParts });
+    addItem("Flip", "Ctrl+F", flipSelection, { disabled: !hasParts });
+    if (selectedWireIdxs.size > 0) {
+      const singleWireIdx = (selectedWireIdxs.size === 1) ? Array.from(selectedWireIdxs)[0] : -1;
+      const singleConn = singleWireIdx >= 0 ? connections[singleWireIdx] : null;
+      const hasAnyWp = Array.from(selectedWireIdxs).some(i => Array.isArray(connections[i]?.[3]) && connections[i][3].length > 0);
+      addSep();
+      addItem("Add Waypoint", "", () => addWaypointOnSelectedWire(ctxWorldPos), { disabled: singleWireIdx < 0 });
+      addItem("Remove Waypoint", "", () => removeWaypointOnSelectedWire(ctxWorldPos), { disabled: !(singleConn && Array.isArray(singleConn[3]) && singleConn[3].length > 0) });
+      addItem("Clear Waypoints", "DblClick", resetSelectedWires, { disabled: !hasAnyWp });
+    }
     addSep();
     addItem("Lock/Unlock", "", toggleLockSelection, { disabled: !hasParts });
 
@@ -2478,7 +3143,8 @@
         for (const p of parts) {
           const spec = catalog[p.type];
           if (!spec) continue;
-          const hit = !(p.left + spec.width < bx1 || p.left > bx2 || p.top + spec.height < by1 || p.top > by2);
+          const bb = getPartBounds(p, spec);
+          const hit = !(bb.x2 < bx1 || bb.x1 > bx2 || bb.y2 < by1 || bb.y1 > by2);
           if (hit) selectedPartIds.add(p.id);
         }
         connections.forEach((conn, idx) => {
@@ -2494,22 +3160,74 @@
       }
       return;
     }
+    if (draggingWireWp) {
+      const wpos = clientToWorld(e.clientX, e.clientY);
+      const conn = connections[draggingWireWp.connIdx];
+      if (conn) {
+        const nx = Math.round(wpos.x / 5) * 5;
+        const ny = Math.round(wpos.y / 5) * 5;
+        const cur = draggingWireWp.wps[draggingWireWp.wpIdx];
+        if (cur && (cur[0] !== nx || cur[1] !== ny)) {
+          cur[0] = nx;
+          cur[1] = ny;
+          draggingWireWp.moved = true;
+          conn[3] = draggingWireWp.wps.map(pt => [pt[0], pt[1]]);
+          renderAllWires();
+        }
+      }
+      return;
+    }
     if (draggingWireSeg) {
       const wpos = clientToWorld(e.clientX, e.clientY);
       const conn = connections[draggingWireSeg.connIdx];
       if (conn) {
-        if (draggingWireSeg.isVertical) {
-          const nx = Math.round(wpos.x / 5) * 5;
-          if (draggingWireSeg.wps[draggingWireSeg.wpA][0] !== nx) {
-            draggingWireSeg.wps[draggingWireSeg.wpA][0] = nx;
-            draggingWireSeg.wps[draggingWireSeg.wpB][0] = nx;
+        const isV = draggingWireSeg.isVertical;
+        const target = Math.round((isV ? wpos.x : wpos.y) / 5) * 5;
+
+        if (!draggingWireSeg.stubInserted) {
+          const baseCoord = isV ? draggingWireSeg.a.x : draggingWireSeg.a.y;
+          if (Math.abs(target - baseCoord) < 5) return;
+
+          const { a, b, endKind, segLen, wps } = draggingWireSeg;
+          const stub = Math.min(18, Math.max(10, Math.round((segLen * 0.25) / 5) * 5));
+          if (endKind === "first") {
+            if (isV) {
+              const sy = Math.round((a.y + Math.sign(b.y - a.y) * stub) / 5) * 5;
+              wps.unshift([a.x, sy], [target, sy]);
+              wps[2][0] = target;
+            } else {
+              const sx = Math.round((a.x + Math.sign(b.x - a.x) * stub) / 5) * 5;
+              wps.unshift([sx, a.y], [sx, target]);
+              wps[2][1] = target;
+            }
+            draggingWireSeg.wpA = 1;
+            draggingWireSeg.wpB = 2;
+          } else {
+            const oldLen = wps.length;
+            if (isV) {
+              const sy = Math.round((b.y - Math.sign(b.y - a.y) * stub) / 5) * 5;
+              wps[oldLen - 1][0] = target;
+              wps.push([target, sy], [b.x, sy]);
+            } else {
+              const sx = Math.round((b.x - Math.sign(b.x - a.x) * stub) / 5) * 5;
+              wps[oldLen - 1][1] = target;
+              wps.push([sx, target], [sx, b.y]);
+            }
+            draggingWireSeg.wpA = oldLen - 1;
+            draggingWireSeg.wpB = oldLen;
+          }
+          draggingWireSeg.stubInserted = true;
+          draggingWireSeg.moved = true;
+        } else if (isV) {
+          if (draggingWireSeg.wps[draggingWireSeg.wpA][0] !== target) {
+            draggingWireSeg.wps[draggingWireSeg.wpA][0] = target;
+            draggingWireSeg.wps[draggingWireSeg.wpB][0] = target;
             draggingWireSeg.moved = true;
           }
         } else {
-          const ny = Math.round(wpos.y / 5) * 5;
-          if (draggingWireSeg.wps[draggingWireSeg.wpA][1] !== ny) {
-            draggingWireSeg.wps[draggingWireSeg.wpA][1] = ny;
-            draggingWireSeg.wps[draggingWireSeg.wpB][1] = ny;
+          if (draggingWireSeg.wps[draggingWireSeg.wpA][1] !== target) {
+            draggingWireSeg.wps[draggingWireSeg.wpA][1] = target;
+            draggingWireSeg.wps[draggingWireSeg.wpB][1] = target;
             draggingWireSeg.moved = true;
           }
         }
@@ -2559,10 +3277,33 @@
       }
       marquee = null;
     }
+    if (draggingWireWp) {
+      if (draggingWireWp.moved && draggingWireWp.preState) {
+        pushUndo(draggingWireWp.preState);
+        setStatus("Posisi waypoint diperbarui (Ctrl+Z untuk Undo)");
+      }
+      draggingWireWp = null;
+    }
     if (draggingWireSeg) {
-      if (draggingWireSeg.moved && draggingWireSeg.preState) {
-        pushUndo(draggingWireSeg.preState);
-        setStatus("Posisi jalur kabel disesuaikan (Ctrl+Z untuk Undo)");
+      if (draggingWireSeg.moved) {
+        const conn = connections[draggingWireSeg.connIdx];
+        if (conn && Array.isArray(conn[3])) {
+          const p1 = getPinWorldPos(conn[0]);
+          const p2 = getPinWorldPos(conn[1]);
+          if (p1 && p2) {
+            const cleaned = normalizeOrthoPoints([
+              { x: p1.x, y: p1.y },
+              ...conn[3].map(pt => ({ x: pt[0], y: pt[1] })),
+              { x: p2.x, y: p2.y },
+            ]);
+            conn[3] = cleaned.slice(1, -1).map(pt => [pt.x, pt.y]);
+            renderAllWires();
+          }
+        }
+        if (draggingWireSeg.preState) {
+          pushUndo(draggingWireSeg.preState);
+          setStatus("Posisi jalur kabel disesuaikan (Ctrl+Z untuk Undo)");
+        }
       }
       draggingWireSeg = null;
     }
@@ -2611,6 +3352,22 @@
     if (mod && k === "x") { e.preventDefault(); cutSelection(); return; }
     if (mod && k === "v") { e.preventDefault(); pasteClipboard(); return; }
     if (mod && k === "d") { e.preventDefault(); duplicateSelection(); return; }
+    if (mod && k === "r") {
+      if (selectedPartIds.size > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        rotateSelection(90);
+      }
+      return;
+    }
+    if (mod && k === "f") {
+      if (selectedPartIds.size > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        flipSelection();
+      }
+      return;
+    }
     if (mod && k === "a") {
       e.preventDefault();
       parts.forEach(p => selectedPartIds.add(p.id));
@@ -2677,8 +3434,11 @@
       }
       syncEnvFromSnapshot(data.snapshot);
       if (typeof syncPidPanelFromSnapshot === "function") syncPidPanelFromSnapshot(data.snapshot);
+      if (typeof syncMlPanelFromResponse === "function") syncMlPanelFromResponse(data);
       renderAllParts();
       if (typeof refreshInspectorLive === "function") refreshInspectorLive(data.snapshot);
+    } else if (data.ml_status && typeof syncMlPanelFromResponse === "function") {
+      syncMlPanelFromResponse(data);
     }
   }
 
@@ -2857,11 +3617,27 @@
       sw.className = "swatch" + (item.color === activeColor ? " active" : "");
       sw.style.background = item.color;
       sw.title = item.name;
+      sw.addEventListener("mousedown", (e) => e.stopPropagation());
       sw.addEventListener("click", () => {
         activeColor = item.color;
         box.querySelectorAll(".swatch").forEach(x => x.classList.remove("active"));
         sw.classList.add("active");
         if (wiringStart) wirePreview.setAttribute("stroke", activeColor);
+        if (selectedWireIdxs.size > 0) {
+          let changed = 0;
+          for (const idx of selectedWireIdxs) {
+            if (connections[idx] && connections[idx][2] !== activeColor) changed++;
+          }
+          if (changed > 0) {
+            pushUndo();
+            for (const idx of selectedWireIdxs) {
+              if (connections[idx]) connections[idx][2] = activeColor;
+            }
+            renderAllWires();
+            syncDiagramToSim();
+            setStatus(`Warna ${changed} kabel diubah ke ${item.name} (Ctrl+Z untuk Undo)`);
+          }
+        }
       });
       box.appendChild(sw);
     });
@@ -3011,14 +3787,18 @@
       connections = data.diagram.connections || [];
       if (activeMode === "main") {
         view = { x: 14, y: 10, scale: 0.66 };
-      } else if (activeMode === "testing/mq135" || activeMode === "testing/heater_plate" || activeMode === "testing/heater_cell") {
+      } else if (activeMode === "testing/mq135" || activeMode === "testing/heater_plate" || activeMode === "testing/heater_cell" || activeMode === "testing/pneumatic") {
         const availW = Math.max(500, window.innerWidth - 315);
         const fitScale = Math.min(0.92, Math.max(0.62, availW / 890));
         view = { x: 310 - 300 * fitScale, y: 18, scale: fitScale };
-      } else if (activeMode === "testing/pid_tft") {
-        const availW = Math.max(520, window.innerWidth - 325);
+      } else if (activeMode === "testing/pid_tft" || activeMode === "testing/pid_cell_tft") {
+        const availW = Math.max(520, window.innerWidth - 340);
         const fitScale = Math.min(0.96, Math.max(0.64, availW / 860));
         view = { x: 14, y: 14, scale: fitScale };
+      } else if (activeMode === "testing/ml_4sensor") {
+        const availW = Math.max(420, window.innerWidth - 650);
+        const fitScale = Math.min(0.84, Math.max(0.46, availW / 1280));
+        view = { x: 306 - 24 * fitScale, y: 18, scale: fitScale };
       } else {
         view = { x: 40, y: 20, scale: 1.0 };
       }
@@ -3027,7 +3807,7 @@
     }
     serialDrawer.classList.remove("hidden");
     updateStatusBarPosition();
-    if (activeMode === "testing/mq135" || activeMode === "testing/heater_plate" || activeMode === "testing/heater_cell") {
+    if (activeMode === "testing/mq135" || activeMode === "testing/heater_plate" || activeMode === "testing/heater_cell" || activeMode === "testing/pneumatic" || activeMode === "testing/ml_4sensor") {
       envPanel.classList.remove("collapsed");
       updateEnvChevron();
     } else {
@@ -3036,6 +3816,7 @@
     }
     if (typeof updateComponentInspector === "function") updateComponentInspector();
     if (typeof updatePidPanelVisibility === "function") updatePidPanelVisibility();
+    if (typeof updateMlPanelVisibility === "function") updateMlPanelVisibility();
     applySimResponse(data);
     setStatus(
       activeMode === "main"
@@ -3107,9 +3888,9 @@
     { key: "toluene", label: "Toluena", tag: "MQ135 · TGS2602", min: 0, max: 100, step: 0.5 },
   ];
   const ENV_TH_SPECS = [
-    { key: "t_ambient_c", label: "Suhu Ruang", unit: "°C", min: 10, max: 45, step: 0.5 },
-    { key: "t_milk_c",    label: "Suhu Susu",  unit: "°C", min: 10, max: 60, step: 0.1 },
-    { key: "rh_pct",      label: "Kelembapan", unit: "%",  min: 20, max: 95, step: 1   },
+    { key: "t_ambient_c", label: "Suhu Ruang Luar", unit: "°C", min: 10, max: 45, step: 0.5 },
+    { key: "t_milk_c",    label: "Suhu Susu Awal",  unit: "°C", min: 10, max: 60, step: 0.1 },
+    { key: "rh_pct",      label: "Kelembapan Luar", unit: "%",  min: 20, max: 95, step: 1   },
   ];
   const ENV_PRESETS = {
     bersih:   { nh3: 0,    h2s: 0,    ethanol: 0,   toluene: 0,    voc: 0    },
@@ -3122,6 +3903,18 @@
   const envPill    = document.getElementById("env-pill");
   const envChevron = document.getElementById("env-chevron");
   const envLive    = document.getElementById("env-live");
+  const envPneuBadge = document.getElementById("env-pneu-badge");
+  const envChamberBars = {};
+  const ENV_CHAMBER_SPECS = [
+    { key: "nh3",      label: "NH3 Sel",         unit: "ppm", min: 0,  max: 40,  dec: 1, color: "#38bdf8" },
+    { key: "ethanol",  label: "Etanol Sel",      unit: "ppm", min: 0,  max: 220, dec: 1, color: "#60a5fa" },
+    { key: "h2s",      label: "H2S Sel",         unit: "ppm", min: 0,  max: 2.5, dec: 2, color: "#818cf8" },
+    { key: "voc",      label: "VOC Sel",         unit: "ppm", min: 0,  max: 35,  dec: 1, color: "#2dd4bf" },
+    { key: "toluene",  label: "Toluena Sel",     unit: "ppm", min: 0,  max: 20,  dec: 1, color: "#34d399" },
+    { key: "t_milk_c", label: "Suhu Susu",       unit: "°C",  min: 10, max: 65,  dec: 1, color: "#f59e0b" },
+    { key: "t_cell_c", label: "Suhu Ruang Sel",  unit: "°C",  min: 10, max: 65,  dec: 1, color: "#fb923c" },
+    { key: "rh_cell",  label: "Kelembapan Sel",  unit: "%",   min: 0,  max: 100, dec: 1, color: "#e879f9" },
+  ];
   const envGasCtrls = {};
   const envThCtrls  = {};
   let envState = {
@@ -3212,14 +4005,59 @@
     const g = p.gas_chamber_ppm || {};
     const hp = snap.physical?.heater_plate;
     const hc = snap.physical?.heater_cell;
-    const hpLine = (activeMode === "testing/heater_cell" && hc)
-      ? `\nSel=${Number(p.t_cell_c || 0).toFixed(1)}°C | RH_sel=${Number(p.rh_cell_pct || 0).toFixed(1)}% | T_dew=${Number(hc.t_dew_c || 0).toFixed(1)}°C (+${Number(hc.dew_margin_c || 0).toFixed(1)}°C)`
-      : (hp
-        ? `\nPelat=${Number(p.t_plate_c || 0).toFixed(1)}°C | P=${Number(hp.p_elec_w || 0).toFixed(1)}W | Q->susu=${Number(hp.q_plate_to_milk_w || 0).toFixed(1)}W`
-        : "");
-    envLive.textContent =
-      `Sel aktual: NH3=${Number(g.nh3 || 0).toFixed(1)} | EtOH=${Number(g.ethanol || 0).toFixed(1)} | H2S=${Number(g.h2s || 0).toFixed(2)} ppm\n` +
-      `T_sel=${Number(p.t_cell_c || 0).toFixed(1)}°C | T_susu=${Number(p.t_milk_c || 0).toFixed(1)}°C | RH=${Number(p.rh_cell_pct || 0).toFixed(0)}%${hpLine}`;
+    const pn = snap.physical?.pneumatics;
+    const lines = [];
+    if (hp) {
+      lines.push(`Pelat: ${Number(p.t_plate_c || 0).toFixed(1)}°C | P=${Number(hp.p_elec_w || 0).toFixed(1)}W | Q->susu=${Number(hp.q_plate_to_milk_w || 0).toFixed(1)}W`);
+    }
+    if (hc) {
+      lines.push(`Embun: T_dew=${Number(hc.t_dew_c || 0).toFixed(1)}°C (Margin ${Number(hc.dew_margin_c || 0) >= 0 ? "+" : ""}${Number(hc.dew_margin_c || 0).toFixed(1)}°C)`);
+    }
+    if (pn) {
+      lines.push(`Aliran: ${pn.mode} | Q=${Number(pn.flow_total_lpm || 0).toFixed(2)}L/m | P=${Number(pn.pressure_kpa || 0).toFixed(1)}kPa`);
+    }
+    envLive.textContent = lines.length ? lines.join("\n") : "Menunggu telemetri aktuator...";
+
+    // Perbarui badge pneumatik & bar indikator bergerak real-time (Sel & Susu)
+    if (envPneuBadge) {
+      envPneuBadge.className = "";
+      if (pn && pn.dead_head) {
+        envPneuBadge.classList.add("dead");
+        envPneuBadge.textContent = `BUNTU · ${Number(pn.pressure_kpa || 0).toFixed(0)}kPa`;
+      } else if (pn && Number(pn.flow_sample_lpm || 0) > 0.02) {
+        envPneuBadge.classList.add("sample");
+        envPneuBadge.textContent = `SAMPLING V2 · ${Number(pn.flow_total_lpm || 0).toFixed(2)}L/m`;
+      } else if (pn && Number(pn.flow_clean_lpm || 0) > 0.02) {
+        envPneuBadge.classList.add("purge");
+        envPneuBadge.textContent = `BILAS V1 · ${Number(pn.flow_total_lpm || 0).toFixed(2)}L/m`;
+      } else {
+        envPneuBadge.textContent = `DIAM · 0.00L/m`;
+      }
+    }
+    const vals = {
+      nh3: Number(g.nh3 || 0),
+      ethanol: Number(g.ethanol || 0),
+      h2s: Number(g.h2s || 0),
+      voc: Number(g.voc || 0),
+      toluene: Number(g.toluene || 0),
+      t_milk_c: Number(p.t_milk_c || 22.0),
+      t_cell_c: Number(p.t_cell_c || 22.0),
+      rh_cell: Number(p.rh_cell_pct || 50.0),
+    };
+    for (const sp of ENV_CHAMBER_SPECS) {
+      const ui = envChamberBars[sp.key];
+      if (!ui) continue;
+      const v = vals[sp.key];
+      const srcRef = (sp.key in (envState.gas_ppm || {})) ? Math.max(sp.max, Number(envState.gas_ppm[sp.key] || 0) * 1.15) : sp.max;
+      const pct = Math.max(0, Math.min(100, ((v - sp.min) / Math.max(1e-6, srcRef - sp.min)) * 100));
+      ui.val.textContent = `${v.toFixed(sp.dec)} ${sp.unit}`;
+      ui.fill.style.width = `${pct.toFixed(1)}%`;
+      if (sp.key === "rh_cell") {
+        ui.fill.style.backgroundColor = v >= 75 ? "#f87171" : (v >= 55 ? "#fbbf24" : "#e879f9");
+      } else {
+        ui.fill.style.backgroundColor = sp.color;
+      }
+    }
   }
 
   function syncEnvFromSnapshot(snap) {
@@ -3233,7 +4071,7 @@
         preset: e.preset || "baik",
         gas_ppm: { ...(e.gas_ppm || ENV_PRESETS.baik) },
         t_ambient_c: Number(e.t_ambient_c ?? 21.0),
-        t_milk_c: Number(e.t_milk_c ?? 22.0),
+        t_milk_c: (Number(snap.sim_time_s || 0) === 0) ? Number(e.t_milk_c ?? 22.0) : envState.t_milk_c,
         rh_pct: Number(e.rh_pct ?? 54.0),
         lid_closed: Boolean(e.lid_closed),
         manual_thermal_trip: Boolean(e.manual_thermal_trip),
@@ -3274,6 +4112,23 @@
         scheduleEnvPush(true);
       });
     });
+
+    const chBox = document.getElementById("env-chamber-bars");
+    if (chBox) {
+      chBox.innerHTML = "";
+      for (const sp of ENV_CHAMBER_SPECS) {
+        const row = document.createElement("div");
+        row.className = "ech-row";
+        row.innerHTML =
+          `<div class="ech-top"><span class="ech-lbl">${sp.label}</span><span class="ech-val">0 ${sp.unit}</span></div>` +
+          `<div class="ech-track"><div class="ech-fill" style="background:${sp.color}"></div></div>`;
+        chBox.appendChild(row);
+        envChamberBars[sp.key] = {
+          val: row.querySelector(".ech-val"),
+          fill: row.querySelector(".ech-fill"),
+        };
+      }
+    }
 
     const gasBox = document.getElementById("env-gas-list");
     for (const sp of ENV_GAS_SPECS) {
@@ -3451,6 +4306,35 @@
     { key: "max_contact_current_a", label: "Batas Arus Kontak", unit: "A", min: 1.0,   max: 30.0,   step: 0.5,   scale: 1 },
   ];
 
+  const AIR_PUMP_DEFAULTS = {
+    rated_voltage_v: 12.0,
+    rated_current_a: 0.35,
+    q_max_lpm: 2.0,
+    p_max_kpa: 60.0,
+    tubing_resistance_kpa_lpm: 12.0,
+  };
+  const AIR_PUMP_FIELDS = [
+    { key: "q_max_lpm",                 label: "Debit Bebas Maks",   unit: "L/min",   min: 0.3,  max: 6.0,   step: 0.1,  scale: 1 },
+    { key: "p_max_kpa",                 label: "Tekanan Statis Maks",unit: "kPa",     min: 15.0, max: 120.0, step: 5.0,  scale: 1 },
+    { key: "rated_current_a",           label: "Arus Nominal",       unit: "A",       min: 0.10, max: 2.0,   step: 0.05, scale: 1 },
+    { key: "tubing_resistance_kpa_lpm", label: "Resistansi Selang",  unit: "kPa/L/m", min: 2.0,  max: 60.0,  step: 1.0,  scale: 1 },
+    { key: "rated_voltage_v",           label: "Tegangan Nominal",   unit: "V",       min: 5.0,  max: 24.0,  step: 0.5,  scale: 1 },
+  ];
+
+  const SOLENOID_VALVE_DEFAULTS = {
+    rated_voltage_v: 12.0,
+    coil_power_w: 7.0,
+    orifice_mm: 2.5,
+    flow_resistance_kpa_lpm: 8.0,
+    normally_open: false,
+  };
+  const SOLENOID_VALVE_FIELDS = [
+    { key: "coil_power_w",            label: "Daya Koil Solenoid", unit: "W",       min: 1.5, max: 20.0, step: 0.5, scale: 1 },
+    { key: "orifice_mm",              label: "Diameter Orifis",    unit: "mm",      min: 0.8, max: 6.0,  step: 0.1, scale: 1 },
+    { key: "flow_resistance_kpa_lpm", label: "Resistansi Aliran",  unit: "kPa/L/m", min: 1.0, max: 40.0, step: 0.5, scale: 1 },
+    { key: "rated_voltage_v",         label: "Tegangan Nominal",   unit: "V",       min: 5.0, max: 24.0, step: 0.5, scale: 1 },
+  ];
+
   const compInspector = document.getElementById("comp-inspector");
   const inspTitle = document.getElementById("insp-title");
   const inspBadge = document.getElementById("insp-badge");
@@ -3462,7 +4346,7 @@
   function isInspectablePart(p) {
     if (!p) return false;
     if (p.type === "dc-psu" || p.type === "psu-rail" || p.type === "thermal-trip" || p.type === "power-relay") return true;
-    if (p.type === "heater-mosfet") return true;
+    if (p.type === "heater-mosfet" || p.type === "air-pump" || p.type === "solenoid-valve") return true;
     return false;
   }
 
@@ -3481,7 +4365,14 @@
 
   function refreshInspectorLive(snap) {
     const part = getInspectedPart();
-    if (!part || !compInspector.classList.contains("open")) return;
+    if (!part) {
+      if (compInspector.classList.contains("open")) {
+        inspectedPartId = null;
+        compInspector.classList.remove("open");
+      }
+      return;
+    }
+    if (!compInspector.classList.contains("open")) return;
     const t = part.type;
 
     if (t === "dc-psu") {
@@ -3556,6 +4447,49 @@
           `Kontak  : Rc=${Number(a.contact_r_ohm).toFixed(3)}Ω | Rugi=${Number(f5.contact_p_loss_w).toFixed(3)}W | Pin TRIP=${f5.trip_gpio_level}`;
       } else {
         inspLive.innerHTML = `Ambang trip: ${Number(a.trip_temp_c).toFixed(1)}°C (reset ≤ ${(Number(a.trip_temp_c) - Number(a.hysteresis_c)).toFixed(1)}°C)`;
+      }
+      return;
+    }
+
+    if (t === "air-pump") {
+      const a = { ...AIR_PUMP_DEFAULTS, ...(part.attrs || {}) };
+      const ap = snap?.physical?.air_pump;
+      const pn = snap?.physical?.pneumatics;
+      inspBadge.textContent = `${Number(a.q_max_lpm).toFixed(1)}L/m · ${Number(a.p_max_kpa).toFixed(0)}kPa · ${Number(a.rated_current_a).toFixed(2)}A`;
+      if (ap) {
+        const stTag = ap.dead_head
+          ? `<span class="lim">BUNTU (DEAD-HEAD!)</span>`
+          : (ap.undervoltage
+            ? `<span class="lim">TEGANGAN KURANG</span>`
+            : (ap.running ? `<span class="ok">BERJALAN (${pn?.mode || "AKTIF"})</span>` : `<span class="hot">DIAM (OFF)</span>`));
+        inspLive.innerHTML =
+          `Status  : ${stTag}\n` +
+          `Aliran  : <span class="ok">Q=${Number(ap.flow_lpm).toFixed(2)} L/min</span> | P=<span class="hot">${Number(ap.pressure_kpa).toFixed(1)} kPa</span>\n` +
+          `Listrik : ${Number(ap.v_supply_v).toFixed(2)} V | I=${Number(ap.i_avg_a).toFixed(3)} A | P=${Number(ap.p_elec_w).toFixed(2)} W\n` +
+          `Bilas   : tau=${Number(ap.tau_exchange_s).toFixed(1)} s | Putaran=${Number(ap.speed_pct).toFixed(0)}%`;
+      } else {
+        inspLive.innerHTML = `Pompa diafragma ${Number(a.rated_voltage_v).toFixed(0)}V · maks ${Number(a.q_max_lpm).toFixed(1)} L/min.`;
+      }
+      return;
+    }
+
+    if (t === "solenoid-valve") {
+      const a = { ...SOLENOID_VALVE_DEFAULTS, ...(part.attrs || {}) };
+      const role = String(part.attrs?.role || "v1").toLowerCase();
+      const vObj = (role === "v1") ? snap?.physical?.valve_v1 : snap?.physical?.valve_v2;
+      inspBadge.textContent = `${Number(a.coil_power_w).toFixed(1)}W · Ø${Number(a.orifice_mm).toFixed(1)}mm · ${a.normally_open ? "NO" : "NC"}`;
+      if (vObj) {
+        const stTag = vObj.is_open
+          ? `<span class="ok">TERBUKA (FLOW OK)</span>`
+          : `<span class="hot">TERTUTUP (${vObj.normally_open ? "NO" : "NC"})</span>`;
+        const uvTag = vObj.undervoltage ? ` <span class="lim">[V RENDAH!]</span>` : "";
+        inspLive.innerHTML =
+          `Status  : ${stTag} | Jalur=${role.toUpperCase()}${uvTag}\n` +
+          `Aliran  : <span class="ok">Q=${Number(vObj.flow_lpm).toFixed(2)} L/min</span> | ΔP=${Number(vObj.delta_p_kpa).toFixed(1)} kPa (R=${Number(vObj.r_flow_kpa_lpm).toFixed(1)})\n` +
+          `Koil    : ${Number(vObj.v_coil_v).toFixed(2)} V | I=${Number(vObj.i_coil_a).toFixed(3)} A | P=${Number(vObj.p_coil_w).toFixed(2)} W\n` +
+          `Termal  : Suhu Koil=<span class="hot">${Number(vObj.t_coil_c).toFixed(1)}°C</span> | R_koil=${Number(vObj.r_coil_ohm).toFixed(1)} Ω`;
+      } else {
+        inspLive.innerHTML = `Katup Solenoid ${role.toUpperCase()} (${a.normally_open ? "NO" : "NC"}) · ${Number(a.coil_power_w).toFixed(1)}W.`;
       }
       return;
     }
@@ -3732,6 +4666,33 @@
       });
       ctrlRow.append(latchBtn, rstBtn);
       inspControls.appendChild(ctrlRow);
+    } else if (t === "air-pump") {
+      inspTitle.textContent = `Pompa Udara: ${part.id}`;
+      buildInspectorSliders(part, AIR_PUMP_DEFAULTS, AIR_PUMP_FIELDS);
+      const hint = document.createElement("div");
+      hint.style.cssText = "font-size:10.5px;color:#64748b;margin-top:4px;line-height:1.4;";
+      hint.textContent = "Pastikan minimal 1 katup (V1 atau V2) terbuka saat pompa aktif agar tidak buntu (dead-head).";
+      inspControls.appendChild(hint);
+    } else if (t === "solenoid-valve") {
+      const role = String(part.attrs?.role || "v1").toLowerCase();
+      inspTitle.textContent = `Katup Solenoid (${role.toUpperCase()}): ${part.id}`;
+      buildInspectorSliders(part, SOLENOID_VALVE_DEFAULTS, SOLENOID_VALVE_FIELDS);
+
+      const ctrlRow = document.createElement("div");
+      ctrlRow.className = "env-switches";
+      ctrlRow.style.marginTop = "6px";
+      const noBtn = document.createElement("button");
+      const isNO = Boolean(part.attrs.normally_open);
+      noBtn.className = "env-sw " + (isNO ? "warn" : "ok");
+      noBtn.textContent = isNO ? "Tipe: Normally Open (NO)" : "Tipe: Normally Closed (NC)";
+      noBtn.addEventListener("click", () => {
+        part.attrs.normally_open = !Boolean(part.attrs.normally_open);
+        renderInspectorControls(part);
+        renderAllParts();
+        syncDiagramToSim();
+      });
+      ctrlRow.append(noBtn);
+      inspControls.appendChild(ctrlRow);
     } else {
       const hrole = String(part.attrs?.role || "plate").toLowerCase();
       if (hrole === "cell") {
@@ -3780,6 +4741,8 @@
         : (part.type === "psu-rail") ? PSU_RAIL_DEFAULTS
         : (part.type === "power-relay") ? POWER_RELAY_DEFAULTS
         : (part.type === "thermal-trip") ? RELAY_F5_DEFAULTS
+        : (part.type === "air-pump") ? AIR_PUMP_DEFAULTS
+        : (part.type === "solenoid-valve") ? SOLENOID_VALVE_DEFAULTS
         : (String(part.attrs?.role || "plate").toLowerCase() === "cell" ? HEATER_CELL_DEFAULTS : HEATER_PLATE_DEFAULTS);
       Object.assign(part.attrs, defs);
       renderInspectorControls(part);
@@ -3789,44 +4752,167 @@
     });
   }
 
-  /* ==================== Panel Konfigurasi Suhu PID (Khusus testing/pid_tft) ==================== */
+  /* ==================== Panel Konfigurasi Suhu PID (Khusus testing/pid_tft & testing/pid_cell_tft) ==================== */
 
-  const PID_DEFAULTS = {
-    enabled: true,
-    setpoint: 40.0,
-    kp: 16.0,
-    ki: 0.25,
-    kd: 160.0,
-    t_plate_max: 70.0,
+  const PID_PROFILES = {
+    "testing/pid_tft": {
+      role: "plate",
+      title: "Konfigurasi Suhu PID",
+      chartTitle: "Grafik Suhu (°C)",
+      spTitle: "Preset Target Suhu Susu",
+      spList: [30, 35, 40, 50, 60],
+      legendHtml:
+        `<span><i class="pid-dot" style="background:#38bdf8"></i>Susu</span>` +
+        `<span><i class="pid-dot" style="background:#fb923c"></i>Pelat</span>` +
+        `<span><i class="pid-dot" style="background:#facc15"></i>Target</span>` +
+        `<span><i class="pid-dot" style="background:#4ade80"></i>PWM</span>`,
+      defaults: { enabled: true, setpoint: 40.0, kp: 16.0, ki: 0.25, kd: 160.0, t_plate_max: 70.0 },
+      fields: [
+        { key: "setpoint",    label: "Target Suhu Susu",   unit: "°C", min: 25.0, max: 65.0,  step: 0.5  },
+        { key: "kp",          label: "Kp (Proportional)",  unit: "",   min: 0.0,  max: 80.0,  step: 0.5  },
+        { key: "ki",          label: "Ki (Integral)",      unit: "",   min: 0.0,  max: 3.0,   step: 0.05 },
+        { key: "kd",          label: "Kd (Derivative)",    unit: "",   min: 0.0,  max: 300.0, step: 5.0  },
+        { key: "t_plate_max", label: "Batas Suhu Pelat",   unit: "°C", min: 40.0, max: 75.0,  step: 1.0  },
+      ],
+      tunes: [
+        { id: "default",   name: "Default Awal",    sub: "16 / 0.25 / 160",       kp: 16.0, ki: 0.25, kd: 160.0, t_plate_max: 70.0 },
+        { id: "fast",      name: "Cepat & Presisi", sub: "40 / 0.10 / 300",       kp: 40.0, ki: 0.10, kd: 300.0, t_plate_max: 70.0 },
+        { id: "safe_milk", name: "Aman Susu & F5",  sub: "40 / 0.10 / 300 · 44°C",kp: 40.0, ki: 0.10, kd: 300.0, t_plate_max: 44.0 },
+        { id: "smooth",    name: "Halus (Moderat)", sub: "24 / 0.10 / 260",       kp: 24.0, ki: 0.10, kd: 260.0, t_plate_max: 70.0 },
+      ],
+    },
+    "testing/pid_cell_tft": {
+      role: "cell",
+      title: "Konfigurasi PID Heater Cell",
+      chartTitle: "Grafik Sel (°C / RH%)",
+      spTitle: "Preset Target Suhu Ruang Sel",
+      spList: [32, 36, 40, 45, 50],
+      legendHtml:
+        `<span><i class="pid-dot" style="background:#38bdf8"></i>T_sel</span>` +
+        `<span><i class="pid-dot" style="background:#e879f9"></i>RH%</span>` +
+        `<span><i class="pid-dot" style="background:#facc15"></i>Target</span>` +
+        `<span><i class="pid-dot" style="background:#4ade80"></i>PWM</span>`,
+      defaults: { enabled: true, setpoint: 36.0, kp: 18.0, ki: 0.45, kd: 35.0, t_plate_max: 55.0 },
+      fields: [
+        { key: "setpoint",    label: "Target Suhu Sel",    unit: "°C", min: 25.0, max: 55.0,  step: 0.5  },
+        { key: "kp",          label: "Kp (Proportional)",  unit: "",   min: 0.0,  max: 80.0,  step: 0.5  },
+        { key: "ki",          label: "Ki (Integral)",      unit: "",   min: 0.0,  max: 3.0,   step: 0.05 },
+        { key: "kd",          label: "Kd (Derivative)",    unit: "",   min: 0.0,  max: 200.0, step: 5.0  },
+        { key: "t_plate_max", label: "Batas Suhu Sel",     unit: "°C", min: 35.0, max: 65.0,  step: 1.0  },
+      ],
+      tunes: [
+        { id: "default",   name: "Default Awal",     sub: "18 / 0.45 / 35",       kp: 18.0, ki: 0.45, kd: 35.0, t_plate_max: 55.0 },
+        { id: "fast",      name: "Cepat & Presisi",  sub: "35 / 0.55 / 45",       kp: 35.0, ki: 0.55, kd: 45.0, t_plate_max: 55.0 },
+        { id: "safe_cell", name: "Aman Sensor & F5", sub: "30 / 0.45 / 55 · 44°C",kp: 30.0, ki: 0.45, kd: 55.0, t_plate_max: 44.0 },
+        { id: "aggr",      name: "Agresif (Cepat)",  sub: "32 / 0.70 / 25",       kp: 32.0, ki: 0.70, kd: 25.0, t_plate_max: 55.0 },
+      ],
+    },
   };
-  const PID_TUNE_PRESETS = {
-    default:   { name: "Default Awal",    kp: 16.0, ki: 0.25, kd: 160.0, t_plate_max: 70.0 },
-    fast:      { name: "Cepat & Presisi", kp: 40.0, ki: 0.10, kd: 300.0, t_plate_max: 70.0 },
-    safe_milk: { name: "Aman Susu & F5",  kp: 40.0, ki: 0.10, kd: 300.0, t_plate_max: 44.0 },
-    smooth:    { name: "Halus (Moderat)", kp: 24.0, ki: 0.10, kd: 260.0, t_plate_max: 70.0 },
-  };
-  const PID_FIELDS = [
-    { key: "setpoint",    label: "Target Suhu Susu",   unit: "°C", min: 25.0, max: 65.0, step: 0.5  },
-    { key: "kp",          label: "Kp (Proportional)",  unit: "",   min: 0.0,  max: 80.0, step: 0.5  },
-    { key: "ki",          label: "Ki (Integral)",      unit: "",   min: 0.0,  max: 3.0,  step: 0.05 },
-    { key: "kd",          label: "Kd (Derivative)",    unit: "",   min: 0.0,  max: 300.0,step: 5.0  },
-    { key: "t_plate_max", label: "Batas Suhu Pelat",   unit: "°C", min: 40.0, max: 75.0, step: 1.0  },
-  ];
 
-  const pidPanel     = document.getElementById("pid-panel");
-  const pidPill      = document.getElementById("pid-pill");
-  const pidLive      = document.getElementById("pid-live");
-  const pidChart     = document.getElementById("pid-chart");
-  const pidControls  = document.getElementById("pid-controls");
-  const pidToggleBtn = document.getElementById("pid-toggle-btn");
-  const pidResetBtn  = document.getElementById("pid-reset-btn");
-  const pidCtrls     = {};
-  let pidState       = { ...PID_DEFAULTS };
-  let pidSendTimer   = null;
-  let pidUserEditing = false;
+  function getActivePidProfile() {
+    return PID_PROFILES[activeMode] || PID_PROFILES["testing/pid_tft"];
+  }
+  function isPidModeActive() {
+    return activeMode === "testing/pid_tft" || activeMode === "testing/pid_cell_tft";
+  }
+
+  const pidPanel       = document.getElementById("pid-panel");
+  const pidHead        = document.getElementById("pid-head");
+  const pidChevron     = document.getElementById("pid-chevron");
+  const pidTitleEl     = document.getElementById("pid-title");
+  const pidPill        = document.getElementById("pid-pill");
+  const pidLive        = document.getElementById("pid-live");
+  const pidChartTitle  = document.getElementById("pid-chart-title");
+  const pidChartLegend = document.getElementById("pid-chart-legend");
+  const pidSpTitle     = document.getElementById("pid-sp-title");
+  const pidPresetsEl   = document.getElementById("pid-presets");
+  const pidTuneEl      = document.getElementById("pid-tune-presets");
+  const pidChart       = document.getElementById("pid-chart");
+  const pidControls    = document.getElementById("pid-controls");
+  const pidToggleBtn   = document.getElementById("pid-toggle-btn");
+  const pidResetBtn    = document.getElementById("pid-reset-btn");
+  const pidCtrls       = {};
+  let pidBuiltMode     = null;
+  let pidState         = { ...PID_PROFILES["testing/pid_tft"].defaults };
+  let pidSendTimer     = null;
+  let pidUserEditing   = false;
+
+  function rebuildPidPanelForMode() {
+    const prof = getActivePidProfile();
+    pidBuiltMode = activeMode;
+    pidTitleEl.textContent = prof.title;
+    pidChartTitle.textContent = prof.chartTitle;
+    pidChartLegend.innerHTML = prof.legendHtml;
+    pidSpTitle.textContent = prof.spTitle;
+
+    pidPresetsEl.innerHTML = "";
+    for (const sp of prof.spList) {
+      const b = document.createElement("button");
+      b.dataset.sp = String(sp);
+      b.textContent = `${sp}°C`;
+      b.addEventListener("click", () => {
+        pidState.setpoint = Number(sp);
+        pidState.enabled = true;
+        renderPidControls();
+        schedulePidPush(true);
+        setStatus(`Target suhu PID diatur ke ${pidState.setpoint.toFixed(1)}°C`);
+      });
+      pidPresetsEl.appendChild(b);
+    }
+
+    pidTuneEl.innerHTML = "";
+    for (const pr of prof.tunes) {
+      const b = document.createElement("button");
+      b.dataset.tune = pr.id;
+      b.title = `${pr.name}: Kp=${pr.kp}, Ki=${pr.ki}, Kd=${pr.kd}, Batas=${pr.t_plate_max} C`;
+      b.innerHTML = `<span class="pt-name">${pr.name}</span><span class="pt-vals">${pr.sub}</span>`;
+      b.addEventListener("click", () => {
+        pidState.kp = pr.kp;
+        pidState.ki = pr.ki;
+        pidState.kd = pr.kd;
+        pidState.t_plate_max = pr.t_plate_max;
+        pidState.enabled = true;
+        renderPidControls();
+        schedulePidPush(true);
+        setStatus(`Preset PID '${pr.name}' aktif (Kp=${pr.kp}, Ki=${pr.ki}, Kd=${pr.kd}, Batas=${pr.t_plate_max}°C)`);
+      });
+      pidTuneEl.appendChild(b);
+    }
+
+    pidControls.innerHTML = "";
+    for (const k of Object.keys(pidCtrls)) delete pidCtrls[k];
+    for (const f of prof.fields) {
+      const row = document.createElement("div");
+      row.className = "env-row";
+      const unitStr = f.unit ? ` (${f.unit})` : "";
+      row.innerHTML =
+        `<div class="env-row-top">` +
+          `<span class="env-lbl">${f.label}${unitStr}</span>` +
+          `<input type="number" class="env-num" min="${f.min}" max="${f.max}" step="${f.step}" />` +
+        `</div>` +
+        `<input type="range" class="env-slider" min="${f.min}" max="${f.max}" step="${f.step}" />`;
+      const num = row.querySelector(".env-num");
+      const slider = row.querySelector(".env-slider");
+      const applyVal = (raw, immediate) => {
+        const v = Math.max(f.min, Math.min(f.max, Number(raw) || f.min));
+        pidState[f.key] = v;
+        renderPidControls();
+        schedulePidPush(immediate);
+      };
+      slider.addEventListener("pointerdown", () => { pidUserEditing = true; });
+      slider.addEventListener("input", () => applyVal(slider.value, false));
+      slider.addEventListener("change", () => applyVal(slider.value, true));
+      num.addEventListener("change", () => applyVal(num.value, true));
+      pidControls.appendChild(row);
+      pidCtrls[f.key] = { slider, num };
+    }
+    pidState = { ...prof.defaults };
+    renderPidControls();
+  }
 
   function updatePidPanelVisibility() {
-    if (activeMode === "testing/pid_tft") {
+    if (isPidModeActive()) {
+      if (pidBuiltMode !== activeMode) rebuildPidPanelForMode();
       pidPanel.classList.add("visible");
     } else {
       pidPanel.classList.remove("visible");
@@ -3834,19 +4920,20 @@
   }
 
   function renderPidControls() {
-    for (const f of PID_FIELDS) {
+    const prof = getActivePidProfile();
+    for (const f of prof.fields) {
       const c = pidCtrls[f.key];
       if (!c) continue;
-      const val = Number(pidState[f.key] ?? PID_DEFAULTS[f.key]);
+      const val = Number(pidState[f.key] ?? prof.defaults[f.key]);
       c.slider.value = val;
       c.num.value = (f.step < 0.1) ? val.toFixed(2) : (f.step < 1 ? val.toFixed(1) : val.toFixed(0));
     }
-    document.querySelectorAll("#pid-presets button").forEach(btn => {
+    pidPresetsEl.querySelectorAll("button").forEach(btn => {
       const sp = Number(btn.dataset.sp);
       btn.classList.toggle("active", Math.abs(Number(pidState.setpoint) - sp) < 0.26);
     });
-    document.querySelectorAll("#pid-tune-presets button").forEach(btn => {
-      const pr = PID_TUNE_PRESETS[btn.dataset.tune];
+    pidTuneEl.querySelectorAll("button").forEach(btn => {
+      const pr = prof.tunes.find(x => x.id === btn.dataset.tune);
       if (!pr) return;
       const match =
         Math.abs(Number(pidState.kp) - pr.kp) < 0.25 &&
@@ -3879,7 +4966,9 @@
 
   function syncPidPanelFromSnapshot(snap) {
     updatePidPanelVisibility();
-    if (activeMode !== "testing/pid_tft" || !snap || !snap.firmware) return;
+    if (!isPidModeActive() || !snap || !snap.firmware) return;
+    const prof = getActivePidProfile();
+    const isCell = (prof.role === "cell");
     const fw = snap.firmware;
     const p = fw.pid;
     const s = fw.sensor || {};
@@ -3888,19 +4977,23 @@
     if (!pidUserEditing) {
       pidState = {
         enabled: Boolean(p.enabled),
-        setpoint: Number(p.setpoint ?? PID_DEFAULTS.setpoint),
-        kp: Number(p.kp ?? PID_DEFAULTS.kp),
-        ki: Number(p.ki ?? PID_DEFAULTS.ki),
-        kd: Number(p.kd ?? PID_DEFAULTS.kd),
-        t_plate_max: Number(p.t_plate_max ?? PID_DEFAULTS.t_plate_max),
+        setpoint: Number(p.setpoint ?? prof.defaults.setpoint),
+        kp: Number(p.kp ?? prof.defaults.kp),
+        ki: Number(p.ki ?? prof.defaults.ki),
+        kd: Number(p.kd ?? prof.defaults.kd),
+        t_plate_max: Number(p.t_plate_max ?? prof.defaults.t_plate_max),
       };
       renderPidControls();
     }
 
     const sp = Number(p.setpoint ?? pidState.setpoint);
-    const tm = Number(s.t_milk ?? snap.plant?.t_milk_c ?? 22.0);
-    const tp = Number(s.t_plate ?? snap.plant?.t_plate_c ?? 22.0);
-    const err = Number(p.error ?? (sp - tm));
+    const primaryT = isCell
+      ? Number(s.t_cell ?? snap.plant?.t_cell_c ?? 22.0)
+      : Number(s.t_milk ?? snap.plant?.t_milk_c ?? 22.0);
+    const secondaryVal = isCell
+      ? Number(s.rh_cell ?? snap.plant?.rh_cell_pct ?? 78.0)
+      : Number(s.t_plate ?? snap.plant?.t_plate_c ?? 22.0);
+    const err = Number(p.error ?? (sp - primaryT));
     const outPct = Number(p.out_pct ?? 0);
     const tripOk = s.trip_safe !== false;
 
@@ -3920,16 +5013,19 @@
 
     const errCls = (Math.abs(err) <= 0.5) ? "ok" : "hot";
     const f5Cls = tripOk ? "ok" : "lim";
+    const line1 = isCell
+      ? `Aktual : <span class="act">T_sel=${primaryT.toFixed(2)}°C</span> | <span style="color:#e879f9;font-weight:700">RH=${secondaryVal.toFixed(1)}%</span>\n`
+      : `Aktual : <span class="act">T_susu=${primaryT.toFixed(2)}°C</span> | T_plt=${secondaryVal.toFixed(1)}°C\n`;
     pidLive.innerHTML =
-      `Aktual : <span class="act">T_susu=${tm.toFixed(2)}°C</span> | T_plt=${tp.toFixed(1)}°C\n` +
+      line1 +
       `Target : <span class="sp">${sp.toFixed(1)}°C</span> | Err=<span class="${errCls}">${err >= 0 ? "+" : ""}${err.toFixed(2)}°C</span>\n` +
       `Output : <span class="hot">PWM=${outPct.toFixed(0)}%</span> | Relai=${p.relay ? "ON" : "OFF"} | <span class="${f5Cls}">F5=${tripOk ? "AMAN" : "TRIP"}</span>\n` +
       `PID    : P=${Number(p.p || 0).toFixed(1)}  I=${Number(p.i || 0).toFixed(1)}  D=${Number(p.d || 0).toFixed(1)}`;
 
-    drawPidChart(p.hist, sp, tm, tp, snap.sim_time_s || 0);
+    drawPidChart(p.hist, sp, primaryT, secondaryVal, snap.sim_time_s || 0, isCell);
   }
 
-  function drawPidChart(hist, setpoint, curMilk, curPlate, simTimeS) {
+  function drawPidChart(hist, setpoint, curPrimary, curSecondary, simTimeS, isCell = false) {
     if (!pidChart) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const cssW = Math.max(240, pidChart.clientWidth || 286);
@@ -3942,22 +5038,21 @@
     ctx.save();
     ctx.scale(dpr, dpr);
 
-    // Latar belakang grafik
     ctx.fillStyle = "#0b1220";
     ctx.fillRect(0, 0, cssW, cssH);
 
     const padL = 28, padR = 8, padT = 8, padB = 16;
     const plotW = cssW - padL - padR;
     const plotH = cssH - padT - padB;
-    const tMin = 15, tMax = 75;
+    const tMin = 15, tMax = isCell ? 65 : 75;
     const yOfT = (t) => padT + plotH * (1 - Math.max(0, Math.min(1, (t - tMin) / (tMax - tMin))));
-    const yOfPwm = (u) => padT + plotH * (1 - Math.max(0, Math.min(1, u / 100)));
+    const yOfPct = (u) => padT + plotH * (1 - Math.max(0, Math.min(1, u / 100)));
 
-    // Grid horizontal & label sumbu Y (20..70 C)
     ctx.font = "9px JetBrains Mono, Consolas, monospace";
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
-    for (let deg = 20; deg <= 70; deg += 10) {
+    const gridMax = isCell ? 60 : 70;
+    for (let deg = 20; deg <= gridMax; deg += 10) {
       const y = Math.round(yOfT(deg)) + 0.5;
       ctx.strokeStyle = "#1e293b";
       ctx.lineWidth = 1;
@@ -3969,30 +5064,27 @@
       ctx.fillText(String(deg), padL - 4, y);
     }
 
-    // Bingkai plot
     ctx.strokeStyle = "#334155";
     ctx.strokeRect(padL + 0.5, padT + 0.5, plotW - 1, plotH - 1);
 
-    const mArr = (hist && Array.isArray(hist.m) && hist.m.length) ? hist.m : [curMilk];
-    const pArr = (hist && Array.isArray(hist.p) && hist.p.length) ? hist.p : [curPlate];
+    const mArr = (hist && Array.isArray(hist.m) && hist.m.length) ? hist.m : [curPrimary];
+    const pArr = (hist && Array.isArray(hist.p) && hist.p.length) ? hist.p : [curSecondary];
     const uArr = (hist && Array.isArray(hist.u) && hist.u.length) ? hist.u : [0];
     const n = mArr.length;
     const xOfIdx = (i) => (n <= 1) ? (padL + 4) : (padL + (i / (n - 1)) * plotW);
 
-    // Area halus PWM % di latar belakang
     if (n >= 2) {
       ctx.fillStyle = "rgba(74, 222, 128, 0.14)";
       ctx.beginPath();
       ctx.moveTo(xOfIdx(0), padT + plotH);
       for (let i = 0; i < n; i++) {
-        ctx.lineTo(xOfIdx(i), yOfPwm(Number(uArr[i] || 0)));
+        ctx.lineTo(xOfIdx(i), yOfPct(Number(uArr[i] || 0)));
       }
       ctx.lineTo(xOfIdx(n - 1), padT + plotH);
       ctx.closePath();
       ctx.fill();
     }
 
-    // Garis target setpoint (kuning putus-putus)
     const ySp = yOfT(setpoint);
     ctx.save();
     ctx.strokeStyle = "#facc15";
@@ -4004,35 +5096,34 @@
     ctx.stroke();
     ctx.restore();
 
-    // Kurva Suhu Pelat (oranye)
-    ctx.strokeStyle = "#fb923c";
+    // Kurva sekunder: T_pelat (oranye) atau RH_sel % (magenta)
+    ctx.strokeStyle = isCell ? "#e879f9" : "#fb923c";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     for (let i = 0; i < n; i++) {
-      const x = xOfIdx(i), y = yOfT(Number(pArr[i] ?? curPlate));
+      const val = Number(pArr[i] ?? curSecondary);
+      const x = xOfIdx(i), y = isCell ? yOfPct(val) : yOfT(val);
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     }
     ctx.stroke();
 
-    // Kurva Suhu Susu Aktual (cyan tebal)
+    // Kurva primer: T_susu atau T_sel (cyan tebal)
     ctx.strokeStyle = "#38bdf8";
     ctx.lineWidth = 2.2;
     ctx.beginPath();
     for (let i = 0; i < n; i++) {
-      const x = xOfIdx(i), y = yOfT(Number(mArr[i] ?? curMilk));
+      const x = xOfIdx(i), y = yOfT(Number(mArr[i] ?? curPrimary));
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     }
     ctx.stroke();
 
-    // Titik akhir suhu susu
     const lastX = xOfIdx(n - 1);
-    const lastY = yOfT(Number(mArr[n - 1] ?? curMilk));
+    const lastY = yOfT(Number(mArr[n - 1] ?? curPrimary));
     ctx.fillStyle = "#38bdf8";
     ctx.beginPath();
     ctx.arc(lastX, lastY, 3, 0, Math.PI * 2);
     ctx.fill();
 
-    // Label sumbu waktu (bawah)
     ctx.fillStyle = "#64748b";
     ctx.textBaseline = "top";
     ctx.textAlign = "left";
@@ -4047,59 +5138,12 @@
   function initPidPanel() {
     pidPanel.addEventListener("mousedown", (e) => e.stopPropagation());
     pidPanel.addEventListener("wheel", (e) => e.stopPropagation());
+    window.addEventListener("pointerup", () => { pidUserEditing = false; });
 
-    document.querySelectorAll("#pid-presets button").forEach(btn => {
-      btn.addEventListener("click", () => {
-        pidState.setpoint = Number(btn.dataset.sp);
-        pidState.enabled = true;
-        renderPidControls();
-        schedulePidPush(true);
-        setStatus(`Target suhu PID diatur ke ${pidState.setpoint.toFixed(1)}°C`);
-      });
+    pidHead.addEventListener("click", () => {
+      pidPanel.classList.toggle("collapsed");
+      pidChevron.innerHTML = pidPanel.classList.contains("collapsed") ? "&#9662;" : "&#9652;";
     });
-
-    document.querySelectorAll("#pid-tune-presets button").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const pr = PID_TUNE_PRESETS[btn.dataset.tune];
-        if (!pr) return;
-        pidState.kp = pr.kp;
-        pidState.ki = pr.ki;
-        pidState.kd = pr.kd;
-        pidState.t_plate_max = pr.t_plate_max;
-        pidState.enabled = true;
-        renderPidControls();
-        schedulePidPush(true);
-        setStatus(`Preset PID '${pr.name}' aktif (Kp=${pr.kp}, Ki=${pr.ki}, Kd=${pr.kd}, Batas Pelat=${pr.t_plate_max}°C)`);
-      });
-    });
-
-    pidControls.innerHTML = "";
-    for (const f of PID_FIELDS) {
-      const row = document.createElement("div");
-      row.className = "env-row";
-      const unitStr = f.unit ? ` (${f.unit})` : "";
-      row.innerHTML =
-        `<div class="env-row-top">` +
-          `<span class="env-lbl">${f.label}${unitStr}</span>` +
-          `<input type="number" class="env-num" min="${f.min}" max="${f.max}" step="${f.step}" />` +
-        `</div>` +
-        `<input type="range" class="env-slider" min="${f.min}" max="${f.max}" step="${f.step}" />`;
-      const num = row.querySelector(".env-num");
-      const slider = row.querySelector(".env-slider");
-      const applyVal = (raw, immediate) => {
-        const v = Math.max(f.min, Math.min(f.max, Number(raw) || f.min));
-        pidState[f.key] = v;
-        renderPidControls();
-        schedulePidPush(immediate);
-      };
-      slider.addEventListener("pointerdown", () => { pidUserEditing = true; });
-      window.addEventListener("pointerup", () => { pidUserEditing = false; });
-      slider.addEventListener("input", () => applyVal(slider.value, false));
-      slider.addEventListener("change", () => applyVal(slider.value, true));
-      num.addEventListener("change", () => applyVal(num.value, true));
-      pidControls.appendChild(row);
-      pidCtrls[f.key] = { slider, num };
-    }
 
     pidToggleBtn.addEventListener("click", () => {
       pidState.enabled = !Boolean(pidState.enabled);
@@ -4108,14 +5152,361 @@
     });
 
     pidResetBtn.addEventListener("click", () => {
-      pidState = { ...PID_DEFAULTS };
+      const prof = getActivePidProfile();
+      pidState = { ...prof.defaults };
       renderPidControls();
       schedulePidPush(true);
-      setStatus("Konfigurasi PID dikembalikan ke default (40.0°C, Kp=16, Ki=0.25, Kd=160)");
+      setStatus(`Konfigurasi PID dikembalikan ke default (${prof.defaults.setpoint.toFixed(1)}°C)`);
     });
 
-    renderPidControls();
+    rebuildPidPanelForMode();
     updatePidPanelVisibility();
+  }
+
+  /* ==================== Panel Uji Machine Learning 4 Sensor Bau (testing/ml_4sensor) ==================== */
+  const mlPanel = document.getElementById("ml-panel");
+  const mlHead = document.getElementById("ml-head");
+  const mlChevron = document.getElementById("ml-chevron");
+  const mlPill = document.getElementById("ml-pill");
+  const mlModelSelect = document.getElementById("ml-model-select");
+  const mlBtnRefresh = document.getElementById("ml-btn-refresh");
+  const mlBtnUpload = document.getElementById("ml-btn-upload");
+  const mlFileInput = document.getElementById("ml-file-input");
+  const mlModelDesc = document.getElementById("ml-model-desc");
+  const mlPredLabel = document.getElementById("ml-pred-label");
+  const mlPredMeta = document.getElementById("ml-pred-meta");
+  const mlProbsWrap = document.getElementById("ml-probs-wrap");
+  const mlSensorGrid = document.getElementById("ml-sensor-grid");
+  const mlShtLine = document.getElementById("ml-sht-line");
+  const mlMetricsCard = document.getElementById("ml-metrics-card");
+  const mlKpiRow = document.getElementById("ml-kpi-row");
+  const mlCmWrap = document.getElementById("ml-cm-wrap");
+
+  let mlLastStatus = null;
+
+  const ML_CLASS_COLORS = ["#22d3ee", "#4ade80", "#facc15", "#f87171", "#c084fc"];
+  const ML_SENSORS_META = [
+    { name: "MQ-135",  sub: "NH3/Tol", color: "#06b6d4" },
+    { name: "MQ-3B",   sub: "Etanol",  color: "#16a34a" },
+    { name: "TGS2602", sub: "H2S/VOC", color: "#f97316" },
+    { name: "TGS2620", sub: "Alk/VOC", color: "#9333ea" },
+  ];
+
+  function isMlModeActive() {
+    return activeMode === "testing/ml_4sensor";
+  }
+
+  function updateMlChevron() {
+    if (mlChevron) mlChevron.innerHTML = mlPanel.classList.contains("collapsed") ? "&#9662;" : "&#9652;";
+  }
+
+  function updateMlPanelVisibility() {
+    if (!mlPanel) return;
+    if (isMlModeActive()) {
+      mlPanel.classList.add("visible");
+      if (!mlLastStatus) fetchMlModels();
+    } else {
+      mlPanel.classList.remove("visible");
+    }
+  }
+
+  function renderMlModelList(st) {
+    if (!st) return;
+    mlLastStatus = st;
+    const models = Array.isArray(st.models) ? st.models : [];
+    const activeId = st.active_model_id || "";
+    mlModelSelect.innerHTML = "";
+    if (models.length === 0) {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.textContent = "(Belum ada file model di testing/ml_4sensor/)";
+      mlModelSelect.appendChild(opt);
+    } else {
+      for (const m of models) {
+        const opt = document.createElement("option");
+        opt.value = m.id;
+        opt.textContent = `${m.name} [${m.architecture}]${m.ok ? "" : " (ERR)"}`;
+        if (m.id === activeId) opt.selected = true;
+        mlModelSelect.appendChild(opt);
+      }
+    }
+
+    const am = st.active_model;
+    if (am) {
+      const errTxt = am.ok ? "" : ` | GALAT: ${am.error}`;
+      mlModelDesc.textContent = `File: testing/ml_4sensor/${am.file} (${am.n_features} fitur)${errTxt}`;
+      mlModelDesc.style.color = am.ok ? "#64748b" : "#dc2626";
+      renderMlMetrics(am);
+    } else {
+      mlModelDesc.textContent = "Taruh file model (.tflite/.json/.py/.pkl/.joblib/.onnx) ke testing/ml_4sensor/";
+      mlModelDesc.style.color = "#64748b";
+      mlMetricsCard.style.display = "none";
+    }
+  }
+
+  function renderMlMetrics(am) {
+    const met = am && am.metrics;
+    if (!met || typeof met.accuracy !== "number") {
+      mlMetricsCard.style.display = "none";
+      return;
+    }
+    mlMetricsCard.style.display = "flex";
+    const acc = (met.accuracy * 100).toFixed(1) + "%";
+    const f1 = (typeof met.macro_f1 === "number") ? (met.macro_f1 * 100).toFixed(1) + "%" : "-";
+    const nTest = met.test_samples ?? "-";
+    mlKpiRow.innerHTML = `
+      <div class="ml-kpi"><div class="k-lbl">Akurasi Uji</div><div class="k-val">${acc}</div></div>
+      <div class="ml-kpi"><div class="k-lbl">Macro-F1</div><div class="k-val">${f1}</div></div>
+      <div class="ml-kpi"><div class="k-lbl">Sampel Uji</div><div class="k-val">${nTest}</div></div>
+    `;
+
+    const cm = met.confusion_matrix;
+    const classes = Array.isArray(am.classes) ? am.classes : ["Bersih", "Baik", "Marjinal", "Buruk"];
+    if (Array.isArray(cm) && cm.length > 0) {
+      const shortLbl = (s) => String(s).slice(0, 4);
+      let html = `<table class="ml-cm-table" title="Confusion Matrix (Baris = Aktual, Kolom = Prediksi)"><thead><tr><th>Akt\\Prd</th>`;
+      for (const c of classes) html += `<th>${shortLbl(c)}</th>`;
+      html += `</tr></thead><tbody>`;
+      for (let r = 0; r < cm.length; r++) {
+        html += `<tr><th>${shortLbl(classes[r] || r)}</th>`;
+        for (let c = 0; c < cm[r].length; c++) {
+          const v = cm[r][c];
+          const cls = (r === c) ? "diag" : (v > 0 ? "errv" : "");
+          html += `<td class="${cls}">${v}</td>`;
+        }
+        html += `</tr>`;
+      }
+      html += `</tbody></table>`;
+      mlCmWrap.innerHTML = html;
+    } else {
+      mlCmWrap.innerHTML = "";
+    }
+  }
+
+  function renderMlLiveReadings(snap) {
+    if (!snap || !snap.firmware) return;
+    const fw = snap.firmware;
+    const ml = fw.ml || null;
+    const s = fw.sensor || {};
+    const classes = (mlLastStatus && mlLastStatus.active_model && Array.isArray(mlLastStatus.active_model.classes))
+      ? mlLastStatus.active_model.classes
+      : ["Bersih", "Baik", "Marjinal", "Buruk"];
+
+    if (ml) {
+      const ok = Boolean(ml.ok);
+      const isIdle = !ok && Number(snap.sim_time_s || 0) === 0;
+      const cid = Number(ml.class_id ?? 0);
+      const cname = isIdle ? "SIAP" : String(ml.class_name || "MENUNGGU");
+      const confPct = (Number(ml.confidence || 0) * 100).toFixed(1);
+      const lat = Number(ml.latency_ms || 0).toFixed(2);
+      const col = isIdle ? "#94a3b8" : (ok ? (ML_CLASS_COLORS[cid % ML_CLASS_COLORS.length]) : "#f87171");
+
+      mlPredLabel.textContent = isIdle ? "MENUNGGU" : cname.toUpperCase();
+      mlPredLabel.style.color = col;
+      mlPredMeta.textContent = isIdle
+        ? "Klik 'Jalankan' untuk inferensi"
+        : `Conf: ${confPct}% | ${lat} ms\n${ml.architecture || "-"}`;
+
+      mlPill.textContent = isIdle ? "SIAP" : (ok ? `${cname} · ${confPct}%` : "ML ERROR");
+      mlPill.className = isIdle ? "cls-0" : (ok ? `cls-${Math.min(3, Math.max(0, cid))}` : "err");
+
+      const probs = Array.isArray(ml.probs) ? ml.probs : [0, 0, 0, 0];
+      let pHtml = "";
+      for (let i = 0; i < classes.length; i++) {
+        const pv = Math.max(0, Math.min(1, Number(probs[i] || 0)));
+        const pct = (pv * 100).toFixed(1);
+        const bc = ML_CLASS_COLORS[i % ML_CLASS_COLORS.length];
+        const strong = (ok && i === cid) ? `style="color:${bc};font-weight:700;"` : "";
+        pHtml += `
+          <div class="ml-prob-row">
+            <div class="ml-prob-lbl"><span ${strong}>${classes[i]}</span><span ${strong}>${pct}%</span></div>
+            <div class="ml-prob-track"><div class="ml-prob-fill" style="width:${pct}%;background:${bc};"></div></div>
+          </div>`;
+      }
+      mlProbsWrap.innerHTML = pHtml;
+    }
+
+    const rsArr = Array.isArray(s.rs) ? s.rs : [44, 38, 35, 52.5];
+    const yArr = Array.isArray(s.y) ? s.y : [0, 0, 0, 0];
+    const vaArr = Array.isArray(s.v_adc) ? s.v_adc : [0, 0, 0, 0];
+    let sHtml = "";
+    for (let i = 0; i < 4; i++) {
+      const m = ML_SENSORS_META[i];
+      const rsVal = Number(rsArr[i] || 0).toFixed(1);
+      const yPct = Math.max(0, Math.min(100, Math.round(Number(yArr[i] || 0) * 100)));
+      const vaVal = Number(vaArr[i] || 0).toFixed(2);
+      sHtml += `
+        <div class="ml-scard">
+          <div class="ml-scard-top"><span>${m.name}</span><span style="color:${m.color}">${yPct}%</span></div>
+          <div class="ml-scard-val">Rs=${rsVal}k · ${vaVal}V</div>
+          <div class="ml-scard-bar"><div class="ml-scard-fill" style="width:${yPct}%;background:${m.color};"></div></div>
+        </div>`;
+    }
+    mlSensorGrid.innerHTML = sHtml;
+    const tc = Number(s.t_cell ?? 22.0).toFixed(1);
+    const rh = Number(s.rh_cell ?? 78.0).toFixed(1);
+    const shtState = s.rh_valid ? "SHT31 OK" : "SHT31 DEF";
+    const adsState = s.gas_valid ? "ADS 0x48/49 OK" : "ADS PUTUS";
+    mlShtLine.textContent = `${shtState}: ${tc}°C | RH=${rh}% | ${adsState}`;
+  }
+
+  function syncMlPanelFromResponse(data) {
+    updateMlPanelVisibility();
+    if (!isMlModeActive()) return;
+    if (data && data.ml_status) renderMlModelList(data.ml_status);
+    if (data && data.snapshot) renderMlLiveReadings(data.snapshot);
+  }
+
+  async function fetchMlModels() {
+    try {
+      const res = await fetch("/api/ml/models");
+      const st = await res.json();
+      renderMlModelList(st);
+    } catch (_) {}
+  }
+
+  function initMlPanel() {
+    if (!mlPanel) return;
+    mlPanel.addEventListener("mousedown", (e) => e.stopPropagation());
+    mlPanel.addEventListener("wheel", (e) => e.stopPropagation());
+
+    mlHead.addEventListener("click", () => {
+      mlPanel.classList.toggle("collapsed");
+      updateMlChevron();
+    });
+    updateMlChevron();
+
+    mlModelSelect.addEventListener("change", async () => {
+      const mid = mlModelSelect.value;
+      if (!mid) return;
+      try {
+        const res = await fetch("/api/ml/select", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ model_id: mid, cursor: serialCursor }),
+        });
+        const data = await res.json();
+        applySimResponse(data);
+        setStatus(data.message || `Model ML diganti ke ${mid}`);
+      } catch (err) {
+        setStatus(`Gagal mengganti model ML: ${err}`);
+      }
+    });
+
+    mlBtnRefresh.addEventListener("click", async () => {
+      await fetchMlModels();
+      setStatus("Daftar file model di testing/ml_4sensor/ berhasil dipindai ulang");
+    });
+
+    mlBtnUpload.addEventListener("click", () => {
+      mlFileInput.value = "";
+      mlFileInput.click();
+    });
+
+    mlFileInput.addEventListener("change", async () => {
+      const file = mlFileInput.files && mlFileInput.files[0];
+      if (!file) return;
+      try {
+        const buf = await file.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let bin = "";
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        const b64 = btoa(bin);
+        const res = await fetch("/api/ml/upload", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ filename: file.name, content_b64: b64, cursor: serialCursor }),
+        });
+        const data = await res.json();
+        applySimResponse(data);
+        setStatus(data.message || `File model ${file.name} diunggah`);
+      } catch (err) {
+        setStatus(`Gagal mengunggah model: ${err}`);
+      }
+    });
+
+    // Pengatur jumlah dataset & pelatihan ulang (JSON + TFLite)
+    const spcSlider = document.getElementById("ml-train-spc-slider");
+    const spcNum = document.getElementById("ml-train-spc-num");
+    const totalBadge = document.getElementById("ml-train-total");
+    const splitInfo = document.getElementById("ml-train-split-info");
+    const sizeChips = document.getElementById("ml-train-size-chips");
+    const noiseChips = document.getElementById("ml-train-noise-chips");
+    const epochsSel = document.getElementById("ml-train-epochs");
+    const btnTrain = document.getElementById("ml-btn-train");
+    const trainStatus = document.getElementById("ml-train-status");
+    let trainNoiseProfile = "realistic";
+
+    function syncTrainDatasetUI(spcVal) {
+      const spc = Math.max(40, Math.min(2000, Math.round(Number(spcVal) || 600)));
+      const tot = spc * 4;
+      const nTest = Math.max(1, Math.round(spc * 0.2)) * 4;
+      const nTrain = tot - nTest;
+      spcSlider.value = String(Math.max(50, Math.min(1500, spc)));
+      spcNum.value = String(spc);
+      totalBadge.textContent = `${tot.toLocaleString("id-ID")} sampel`;
+      splitInfo.textContent = `Sampel/kelas (${spc}/kls -> ${nTrain.toLocaleString("id-ID")} latih / ${nTest.toLocaleString("id-ID")} uji)`;
+      sizeChips.querySelectorAll("button").forEach(btn => {
+        btn.classList.toggle("active", Number(btn.dataset.spc) === spc);
+      });
+    }
+
+    spcSlider.addEventListener("input", () => syncTrainDatasetUI(spcSlider.value));
+    spcNum.addEventListener("change", () => syncTrainDatasetUI(spcNum.value));
+    spcNum.addEventListener("input", () => {
+      const v = Number(spcNum.value);
+      if (Number.isFinite(v) && v >= 40) syncTrainDatasetUI(v);
+    });
+    sizeChips.querySelectorAll("button").forEach(btn => {
+      btn.addEventListener("click", () => syncTrainDatasetUI(Number(btn.dataset.spc)));
+    });
+    noiseChips.querySelectorAll("button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        trainNoiseProfile = btn.dataset.noise || "realistic";
+        noiseChips.querySelectorAll("button").forEach(b => b.classList.toggle("active", b === btn));
+      });
+    });
+
+    btnTrain.addEventListener("click", async () => {
+      const spc = Math.max(40, Math.min(2000, Math.round(Number(spcNum.value) || 600)));
+      const ep = Number(epochsSel.value) || 90;
+      btnTrain.disabled = true;
+      btnTrain.textContent = `Melatih ${spc * 4} sampel...`;
+      trainStatus.style.color = "#4338ca";
+      trainStatus.textContent = `Sedang membangkitkan ${spc * 4} data (${trainNoiseProfile}) & melatih 3 model...`;
+      try {
+        const res = await fetch("/api/ml/train", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            samples_per_class: spc,
+            noise_profile: trainNoiseProfile,
+            epochs: ep,
+            cursor: serialCursor,
+          }),
+        });
+        const data = await res.json();
+        applySimResponse(data);
+        if (data.ok && data.training) {
+          const tr = data.training;
+          trainStatus.style.color = "#166534";
+          trainStatus.textContent = `Selesai ${tr.elapsed_s}s (${tr.total_samples} data, ${tr.noise_profile}) | MLP ${(tr.mlp.accuracy * 100).toFixed(1)}% · TFLite ${(tr.tflite.accuracy * 100).toFixed(1)}%`;
+        } else {
+          trainStatus.style.color = "#dc2626";
+          trainStatus.textContent = data.message || "Pelatihan gagal";
+        }
+        setStatus(data.message || "Pelatihan ulang model selesai");
+      } catch (err) {
+        trainStatus.style.color = "#dc2626";
+        trainStatus.textContent = `Galat koneksi saat melatih: ${err}`;
+      } finally {
+        btnTrain.disabled = false;
+        btnTrain.textContent = "Latih Ulang Model";
+      }
+    });
+
+    syncTrainDatasetUI(600);
+    updateMlPanelVisibility();
   }
 
   /* ==================== Inisialisasi ==================== */
@@ -4125,6 +5516,7 @@
     initEnvPanel();
     initComponentInspector();
     initPidPanel();
+    initMlPanel();
     const res = await fetch("/api/catalog");
     const data = await res.json();
     catalog = data.catalog;
@@ -4176,20 +5568,27 @@
       if (ldata.diagram && Array.isArray(ldata.diagram.parts) && ldata.diagram.parts.length > 0) {
         parts = ldata.diagram.parts;
         connections = ldata.diagram.connections || [];
-        if (activeMode === "testing/mq135" || activeMode === "testing/heater_plate" || activeMode === "testing/heater_cell") {
+        if (activeMode === "testing/mq135" || activeMode === "testing/heater_plate" || activeMode === "testing/heater_cell" || activeMode === "testing/pneumatic") {
           const availW = Math.max(500, window.innerWidth - 315);
           const fitScale = Math.min(0.92, Math.max(0.62, availW / 890));
           view = { x: 310 - 300 * fitScale, y: 18, scale: fitScale };
           envPanel.classList.remove("collapsed");
           updateEnvChevron();
-        } else if (activeMode === "testing/pid_tft") {
-          const availW = Math.max(520, window.innerWidth - 325);
+        } else if (activeMode === "testing/pid_tft" || activeMode === "testing/pid_cell_tft") {
+          const availW = Math.max(520, window.innerWidth - 340);
           const fitScale = Math.min(0.96, Math.max(0.64, availW / 860));
           view = { x: 14, y: 14, scale: fitScale };
+        } else if (activeMode === "testing/ml_4sensor") {
+          const availW = Math.max(420, window.innerWidth - 650);
+          const fitScale = Math.min(0.84, Math.max(0.46, availW / 1280));
+          view = { x: 306 - 24 * fitScale, y: 18, scale: fitScale };
+          envPanel.classList.remove("collapsed");
+          updateEnvChevron();
         } else {
           view = { x: 40, y: 20, scale: 1.0 };
         }
         updatePidPanelVisibility();
+        updateMlPanelVisibility();
         updateViewportTransform();
         renderAll();
         restoredFromServer = true;

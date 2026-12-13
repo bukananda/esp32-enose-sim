@@ -1,0 +1,12 @@
+{
+  "id": "ml_4sensor",
+  "name": "Uji ML 4 Sensor Bau (ml_4sensor_test.ino)",
+  "description": "Klasifikasi Machine Learning real-time pada 4 sensor bau (MQ-135, MQ-3B, TGS2602, TGS2620) + ADS1115 (0x48/0x49) + SHT31 + TFT ST7796S dengan file model plug-in fleksibel di testing/ml_4sensor/.",
+  "lib": "libml_4sensor_fw.so",
+  "default_env": {
+    "gas_mode": "direct",
+    "preset": "baik",
+    "t_ambient_c": 22.0,
+    "rh_pct": 78.0
+  }
+}
